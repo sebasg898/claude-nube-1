@@ -110,11 +110,13 @@ export function corteMes(rep: Reporte): ISODate {
   return rep.fin;
 }
 
-export function construirMes(rep: Reporte, cfg: Config, hasta: ISODate, ediciones: Ediciones = {}): Mes {
+export function construirMes(rep: Reporte, cfg: Config, hasta: ISODate, ediciones: Ediciones = {}, desde?: ISODate): Mes {
   const sinDatos = new Set(rep.sinDatos ?? []);
   const conflictos: string[] = [];
   const feriados = new Set(cfg.feriados.map((f) => f.fecha));
   const fin = hasta > rep.fin ? rep.fin : hasta < rep.inicio ? rep.inicio : hasta;
+  // "Calcular desde el día": permite recortar el inicio del período
+  const ini = desde && desde > rep.inicio && desde <= fin ? desde : rep.inicio;
   const activos = cfg.personas.filter((p) => p.activo);
   const relojPorId = new Map(rep.personas.map((r) => [r.id, r]));
 
@@ -122,7 +124,7 @@ export function construirMes(rep: Reporte, cfg: Config, hasta: ISODate, edicione
   const fechas: Mes['fechas'] = [];
   let semana = 0;
   let prevW = 99;
-  for (const f of daysBetween(rep.inicio, fin)) {
+  for (const f of daysBetween(ini, fin)) {
     const tipo = dayType(f, feriados);
     const w = weekday(f);
     if (w < prevW || fechas.length === 0) semana++;
@@ -187,7 +189,8 @@ export function construirMes(rep: Reporte, cfg: Config, hasta: ISODate, edicione
   const avisos: string[] = [];
   if (fin < rep.fin) avisos.push(`Se calcula hasta el ${ddmm(fin)}; el período llega hasta el ${ddmm(rep.fin)}.`);
   if (conflictos.length) avisos.push(`Se respetaron ${conflictos.length} hora(s) que escribiste a mano aunque ahora el reloj tiene otra marcada: ${conflictos.join('; ')}.`);
-  return { inicio: rep.inicio, hasta: fin, finReporte: rep.fin, fechas, filas, avisos };
+  if (ini > rep.inicio) avisos.push(`Se calcula desde el ${ddmm(ini)}; el período empieza el ${ddmm(rep.inicio)}.`);
+  return { inicio: ini, hasta: fin, finReporte: rep.fin, fechas, filas, avisos };
 }
 
 /** Totales de una persona. También reparte las compensadas sobre las extras (guarda el neto de cada día). */

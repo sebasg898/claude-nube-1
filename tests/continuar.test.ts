@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import ExcelJS from 'exceljs';
 import * as XLSX from 'xlsx';
 import { describe, expect, it } from 'vitest';
-import { aplicarSueldos, combinarConAnterior, leerExcelAnterior } from '../src/lib/anterior';
+import { aplicarDatosAnterior, aplicarSueldos, combinarConAnterior, leerExcelAnterior } from '../src/lib/anterior';
 import { configInicial } from '../src/lib/config';
 import { excelABuffer, FILA, filaBloque, generarExcel, HOJAS, PRIMERA_COL_DIA, RES } from '../src/lib/excel';
 import { construirMes, corteMes, sincronizarPersonas, type Mes } from '../src/lib/model';
@@ -27,6 +27,8 @@ const ANA_2 = { '2026-09-09': '08:1013:0113:45', '2026-09-08': '08:2918:05', '20
 async function excelCompletado(dir: string) {
   const rep1 = leerReporte(reporteSintetico([{ id: '10', nombre: 'Ana Uno', dias: ANA_1 }, { id: '11', nombre: 'Beto Dos', dias: { '2026-09-01': '08:3018:00' } }], '2026-09-01', '2026-09-12'));
   const { config: cfg } = sincronizarPersonas(rep1, configInicial(2026));
+  cfg.personas[0].empresa = 'QALEN';
+  Object.assign(cfg.personas[1], { entrada: h('17:00'), salidaLV: h('22:00'), extrasDesdeLV: h('22:00'), horasSemanales: 28.5, fechaIngreso: '2026-09-01' });
   const mes1 = construirMes(rep1, cfg, corteMes(rep1));
   const f = join(dir, 'corte1.xlsx');
   writeFileSync(f, Buffer.from(await excelABuffer(await generarExcel(mes1, cfg, rep1))));
@@ -60,7 +62,11 @@ describe('Continuar un Excel ya trabajado', () => {
     const ana = ant.personas.find((p) => p.alias === 'ANA')!;
     expect(ana.dias['2026-09-02']).toEqual({ reloj: [h('08:30')], entrada: h('08:30'), salida: h('18:40'), motivo: '' });
     expect(ana.dias['2026-09-04'].motivo).toBe('Vacaciones');
-    expect(ant.sueldos.find((s) => s.alias === 'ANA')).toEqual({ alias: 'ANA', sueldo: 2400, asignacion: true, segun: 'ocho' });
+    expect(ant.sueldos.find((s) => s.alias === 'ANA')).toEqual({ alias: 'ANA', sueldo: 2400, asignacion: true, segun: 'ocho', empresa: 'QALEN' });
+    expect(ant.personas.find((p) => p.alias === 'BETO')!.horario).toEqual({
+      entrada: h('17:00'), salidaLV: h('22:00'), salidaSab: h('12:00'), extrasDesdeLV: h('22:00'), entradaSab: h('08:30'),
+      descuenta: true, horasSemanales: 28.5, fechaIngreso: '2026-09-01',
+    });
   });
 
   it('cortes que se traslapan: rango completo, se copia lo hecho y solo quedan pendientes los días nuevos', async () => {
@@ -78,7 +84,7 @@ describe('Continuar un Excel ya trabajado', () => {
     expect(dia(mes, 0, '2026-09-01')).toMatchObject({ entrada: h('08:25'), salida: h('18:14') });
     expect(dia(mes, 0, '2026-09-02')).toMatchObject({ entrada: h('08:30'), salida: h('18:40'), calc: { pendiente: false, extra1: 40 } });
     expect(dia(mes, 0, '2026-09-04')).toMatchObject({ motivo: 'Vacaciones', calc: { pendiente: false } });
-    expect(dia(mes, 1, '2026-09-02').calc).toMatchObject({ falta: true, contra: 525 });
+    expect(dia(mes, 1, '2026-09-02').calc).toMatchObject({ falta: true, contra: 300 }); // turno 17:00–22:00
     // 09/09: mismo reloj → se respeta la salida que ella eligió (13:45, que está en el reloj) y su motivo
     expect(dia(mes, 0, '2026-09-09')).toMatchObject({ salida: h('13:45'), motivo: 'Estudio', calc: { pendiente: false, estudio: 255 } });
     // Días del traslape: manda el reloj nuevo (el 10/09 era del reloj, ahora 18:45)
@@ -122,6 +128,30 @@ describe('Continuar un Excel ya trabajado', () => {
     const d14 = mes.filas[0].dias.find((d) => d.fecha === '2026-09-14')!;
     expect(d14.calc.pendiente).toBe(true);
     expect(d14.casos[0].mensaje).toContain('no está en ningún reporte');
+  });
+
+  it('en otra computadora (página sin configurar) toma sueldos, empresa y horarios del Excel anterior', async () => {
+    const { archivo } = await excelCompletado(dir);
+    const ant = leerExcelAnterior(readFileSync(archivo));
+    // La página no conoce a nadie: las personas se crean al subir el reporte y luego se aplican los datos del Excel
+    const rep2 = leerReporte(reporteSintetico([{ id: '10', nombre: 'Ana Uno', dias: {} }, { id: '11', nombre: 'Beto Dos', dias: {} }], '2026-09-13', '2026-09-19'));
+    const { config: nueva } = sincronizarPersonas(rep2, configInicial(2026));
+    const { config, avisos } = aplicarDatosAnterior(ant, nueva);
+    expect(config.personas[0]).toMatchObject({ sueldo: 2400, asignacionFamiliar: true, empresa: 'QALEN' });
+    expect(config.personas[1]).toMatchObject({ entrada: h('17:00'), salidaLV: h('22:00'), horasSemanales: 28.5, fechaIngreso: '2026-09-01' });
+    expect(avisos.some((a) => a.includes('horario') && a.includes('BETO'))).toBe(true);
+    // Si en la página ya se cambió el horario, no se pisa
+    const conCambio = { ...nueva, personas: nueva.personas.map((p, i) => (i === 1 ? { ...p, entrada: h('09:00') } : p)) };
+    expect(aplicarDatosAnterior(ant, conCambio).config.personas[1].entrada).toBe(h('09:00'));
+  });
+
+  it('"calcular desde el día" recorta el inicio del período', async () => {
+    const rep = leerReporte(reporteSintetico([{ id: '10', nombre: 'Ana Uno', dias: { 1: '08:3019:00', 3: '08:3020:00' } }], '2026-09-01', '2026-09-05'));
+    const { config } = sincronizarPersonas(rep, configInicial(2026));
+    const mes = construirMes(rep, config, '2026-09-05', {}, '2026-09-03');
+    expect(mes.fechas.map((f) => f.fecha)).toEqual(['2026-09-03', '2026-09-04', '2026-09-05']);
+    expect(mes.inicio).toBe('2026-09-03');
+    expect(mes.filas[0].tot.extra1).toBe(120);
   });
 
   it('rechaza archivos que no son un Excel de esta página', () => {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import logoUrl from './assets/logo-qalen.png';
 import { cargarConfig, configInicial, guardarConfig, validarConfig, type Config } from './lib/config';
-import { aplicarSueldos, combinarConAnterior, leerExcelAnterior, type ExcelAnterior } from './lib/anterior';
+import { aplicarDatosAnterior, combinarConAnterior, leerExcelAnterior, type ExcelAnterior } from './lib/anterior';
 import { construirMes, listarCasos, sincronizarPersonas } from './lib/model';
 import { leerReporte, type Reporte } from './lib/parser';
 import { Procesar } from './ui/Procesar';
@@ -15,6 +15,9 @@ export default function App() {
   const [reporte, setReporte] = useState<Reporte | null>(null);
   const [nombreArchivo, setNombreArchivo] = useState('');
   const [hasta, setHasta] = useState('');
+  const [desde, setDesde] = useState('');
+  /** null = automático: se juntan si los períodos se cruzan. */
+  const [juntar, setJuntar] = useState<boolean | null>(null);
   const [avisosCarga, setAvisosCarga] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [anterior, setAnterior] = useState<{ datos: ExcelAnterior; nombre: string; avisos: string[] } | null>(null);
@@ -23,14 +26,21 @@ export default function App() {
   useEffect(() => guardarConfig(config), [config]);
 
   const erroresConfig = useMemo(() => validarConfig(config), [config]);
-  // Si hay un Excel anterior ya trabajado, se junta con el reporte nuevo (rango completo + lo que ella completó)
-  const combinado = useMemo(() => (reporte && anterior ? combinarConAnterior(reporte, anterior.datos, config) : null), [reporte, anterior, config]);
+  // Excel anterior + reporte nuevo: si sus períodos se cruzan, es el mismo período y se continúa (rango completo +
+  // lo que ella completó). Si no se cruzan, es un período nuevo: del Excel anterior solo se toman sueldos y horarios.
+  const seCruzan = !!(reporte && anterior && !(anterior.datos.fin < reporte.inicio || anterior.datos.inicio > reporte.fin));
+  const modoJuntar = juntar ?? seCruzan;
+  const combinado = useMemo(
+    () => (reporte && anterior && modoJuntar ? combinarConAnterior(reporte, anterior.datos, config) : null),
+    [reporte, anterior, config, modoJuntar],
+  );
   const repEfectivo = combinado?.rep ?? reporte;
-  // "hasta" vacío = todo el rango
+  // "desde"/"hasta" vacíos = todo el rango
   const hastaEfectivo = repEfectivo ? (hasta && hasta >= repEfectivo.inicio && hasta <= repEfectivo.fin ? hasta : repEfectivo.fin) : '';
+  const desdeEfectivo = repEfectivo ? (desde && desde >= repEfectivo.inicio && desde <= hastaEfectivo ? desde : repEfectivo.inicio) : '';
   const mes = useMemo(
-    () => (repEfectivo && hastaEfectivo ? construirMes(repEfectivo, config, hastaEfectivo, combinado?.ediciones) : null),
-    [repEfectivo, config, hastaEfectivo, combinado],
+    () => (repEfectivo && hastaEfectivo ? construirMes(repEfectivo, config, hastaEfectivo, combinado?.ediciones, desdeEfectivo) : null),
+    [repEfectivo, config, hastaEfectivo, combinado, desdeEfectivo],
   );
   const casos = useMemo(() => (mes ? listarCasos(mes) : []), [mes]);
 
@@ -39,12 +49,22 @@ export default function App() {
     try {
       if (f.size > 20 * 1024 * 1024) throw new Error('El archivo es demasiado grande para ser el reporte del reloj.');
       const rep = leerReporte(new Uint8Array(await f.arrayBuffer()));
-      const { config: nueva, avisos } = sincronizarPersonas(rep, config);
+      const sinc = sincronizarPersonas(rep, config);
+      let nueva = sinc.config;
+      const avisos = [...rep.avisos, ...sinc.avisos];
+      // Si ya se subió un Excel anterior, ahora que existen las personas se copian sus sueldos y horarios
+      if (anterior) {
+        const ap = aplicarDatosAnterior(anterior.datos, nueva);
+        nueva = ap.config;
+        avisos.push(...ap.avisos);
+      }
       setConfig(nueva);
       setReporte(rep);
       setNombreArchivo(f.name);
       setHasta('');
-      setAvisosCarga([...rep.avisos, ...avisos]);
+      setDesde('');
+      setJuntar(null);
+      setAvisosCarga(avisos);
     } catch (e) {
       setReporte(null);
       setError(e instanceof Error ? e.message : 'No se pudo leer el archivo.');
@@ -56,15 +76,19 @@ export default function App() {
     if (!f) {
       setAnterior(null);
       setHasta('');
+      setDesde('');
+      setJuntar(null);
       return;
     }
     try {
       if (f.size > 30 * 1024 * 1024) throw new Error('El archivo es demasiado grande.');
       const datos = leerExcelAnterior(new Uint8Array(await f.arrayBuffer()));
-      const { config: nueva, avisos } = aplicarSueldos(datos, config);
+      const { config: nueva, avisos } = aplicarDatosAnterior(datos, config);
       setConfig(nueva);
       setAnterior({ datos, nombre: f.name, avisos });
       setHasta('');
+      setDesde('');
+      setJuntar(null);
     } catch (e) {
       setAnterior(null);
       setErrorAnterior(e instanceof Error ? e.message : 'No se pudo leer el Excel anterior.');
@@ -105,6 +129,11 @@ export default function App() {
             casos={casos}
             hasta={hastaEfectivo}
             setHasta={setHasta}
+            desde={desdeEfectivo}
+            setDesde={setDesde}
+            seCruzan={seCruzan}
+            juntar={modoJuntar}
+            setJuntar={setJuntar}
             rango={repEfectivo ? { inicio: repEfectivo.inicio, fin: repEfectivo.fin } : null}
             avisos={[...avisosCarga, ...(anterior?.avisos ?? []), ...(combinado?.avisos ?? []), ...(mes?.avisos ?? [])]}
             error={error}

@@ -3,7 +3,7 @@
  * sueldos) y lo combina con un reporte nuevo del reloj, para que no tenga que rehacer nada.
  */
 import * as XLSX from 'xlsx';
-import type { Config, Persona } from './config';
+import { personaNueva, type Config, type Persona } from './config';
 import type { RelojPersona, Reporte } from './parser';
 import { daysBetween, ddmm, fmtHHMM, isoFromExcelSerial, parseHHMM, weekday, type ISODate, type Min } from './time';
 
@@ -15,11 +15,23 @@ export interface DiaAnterior {
   motivo: string;
 }
 
+/** Horario de la persona guardado en las columnas ocultas de la hoja Asistencia. */
+export interface HorarioAnterior {
+  entrada: Min;
+  salidaLV: Min;
+  salidaSab: Min;
+  extrasDesdeLV: Min;
+  entradaSab: Min | null;
+  descuenta: boolean;
+  horasSemanales: number;
+  fechaIngreso: ISODate | null;
+}
+
 export interface ExcelAnterior {
   inicio: ISODate;
   fin: ISODate;
-  personas: { alias: string; dias: Record<ISODate, DiaAnterior> }[];
-  sueldos: { alias: string; sueldo: number | null; asignacion: boolean | null; segun: Persona['valorHoraSegun'] | null }[];
+  personas: { alias: string; dias: Record<ISODate, DiaAnterior>; horario: HorarioAnterior | null }[];
+  sueldos: { alias: string; sueldo: number | null; asignacion: boolean | null; segun: Persona['valorHoraSegun'] | null; empresa: string }[];
 }
 
 /**
@@ -69,6 +81,20 @@ export function leerExcelAnterior(data: ArrayBuffer | Uint8Array): ExcelAnterior
   });
   if (!colFecha.size) throw new Error('La hoja "Asistencia" no tiene fechas.');
   const fechas = [...colFecha.values()].sort();
+  const cTot = filas[rFecha].findIndex((v) => txt(v) === 'TOTAL');
+  const leerHorario = (fila: unknown[]): HorarioAnterior | null => {
+    if (cTot < 0) return null;
+    const v = (k: number) => fila[cTot + 3 + k];
+    const m = (k: number) => (typeof v(k) === 'number' && (v(k) as number) >= 0 && (v(k) as number) < 1440 ? Math.round(v(k) as number) : null);
+    const ent = m(0), sLV = m(1), sSab = m(2), xLV = m(3), jor = m(6);
+    if (ent == null || sLV == null || sSab == null || xLV == null || jor == null || !(sLV > ent)) return null;
+    const ing = v(7);
+    return {
+      entrada: ent, salidaLV: sLV, salidaSab: sSab, extrasDesdeLV: xLV, entradaSab: m(8),
+      descuenta: v(5) !== 0, horasSemanales: Math.round(((jor * 6) / 60) * 100) / 100,
+      fechaIngreso: typeof ing === 'number' && ing > 30000 ? isoFromExcelSerial(ing) : null,
+    };
+  };
 
   // Bloques por persona: fila con nombre en la columna A y "Reloj" en la B
   const personas: ExcelAnterior['personas'] = [];
@@ -90,7 +116,7 @@ export function leerExcelAnterior(data: ArrayBuffer | Uint8Array): ExcelAnterior
       const reloj = (txt(filas[r][c]).match(/\d{2}:\d{2}/g) ?? []).map(parseHHMM).filter((x): x is Min => x != null);
       dias[fecha] = { reloj, entrada: aMinutos(filas[rE][c]), salida: aMinutos(filas[rS][c]), motivo: rM >= 0 ? txt(filas[rM][c]) : '' };
     }
-    personas.push({ alias, dias });
+    personas.push({ alias, dias, horario: leerHorario(filas[r]) });
   }
   if (!personas.length) throw new Error('No encontré personas en la hoja "Asistencia".');
 
@@ -102,7 +128,7 @@ export function leerExcelAnterior(data: ArrayBuffer | Uint8Array): ExcelAnterior
     const iCab = fr.findIndex((f) => f?.some((v) => txt(v) === 'Nombre') && f?.some((v) => txt(v) === 'Sueldo mensual'));
     if (iCab >= 0) {
       const cab = fr[iCab].map(txt);
-      const cN = cab.indexOf('Nombre'), cS = cab.indexOf('Sueldo mensual'), cA = cab.indexOf('Asig. familiar'), cV = cab.indexOf('Valor hora según');
+      const cN = cab.indexOf('Nombre'), cS = cab.indexOf('Sueldo mensual'), cA = cab.indexOf('Asig. familiar'), cV = cab.indexOf('Valor hora según'), cE = cab.indexOf('Empresa');
       for (let r = iCab + 1; r < fr.length; r++) {
         const alias = txt(fr[r]?.[cN]).toUpperCase();
         if (!alias || alias === 'TOTAL') break;
@@ -114,6 +140,7 @@ export function leerExcelAnterior(data: ArrayBuffer | Uint8Array): ExcelAnterior
           sueldo: typeof s === 'number' && s >= 0 ? s : null,
           asignacion: a === 'Sí' ? true : a === 'No' ? false : null,
           segun: v === 'Horas reales' ? 'reales' : v ? 'ocho' : null,
+          empresa: cE >= 0 ? txt(fr[r][cE]) : '',
         });
       }
     }
@@ -199,23 +226,56 @@ export function combinarConAnterior(rep: Reporte, ant: ExcelAnterior, cfg: Confi
   return { rep: combinado, ediciones, avisos, copiados };
 }
 
-/** Copia a la configuración el sueldo, la asignación y la forma de calcular el valor hora del Resumen anterior. */
-export function aplicarSueldos(ant: ExcelAnterior, cfg: Config): { config: Config; avisos: string[] } {
+/**
+ * Copia a la configuración lo que el Excel anterior sabe de cada persona:
+ *  - sueldo, asignación familiar y forma de calcular el valor hora (del Resumen);
+ *  - empresa y fecha de ingreso, si en la página están vacías;
+ *  - horario, solo si en la página la persona sigue con el horario por defecto (no pisa cambios hechos en la página).
+ */
+export function aplicarDatosAnterior(ant: ExcelAnterior, cfg: Config): { config: Config; avisos: string[] } {
   const porAlias = new Map(cfg.personas.map((p) => [p.alias.trim().toUpperCase(), p]));
-  let config = cfg;
-  const cambiados: string[] = [];
+  const def = personaNueva({ id: '0', nombre: 'X' }, new Set(), true);
+  const esDefecto = (p: Persona) =>
+    p.entrada === def.entrada && p.salidaLV === def.salidaLV && p.salidaSab === def.salidaSab && p.extrasDesdeLV === def.extrasDesdeLV &&
+    p.entradaSab === def.entradaSab && p.descuenta === def.descuenta && p.horasSemanales === def.horasSemanales;
+  const cambios = new Map<string, Partial<Persona>>();
+  const sueldos: string[] = [];
+  const horarios: string[] = [];
+  const add = (p: Persona, c: Partial<Persona>) => cambios.set(p.id, { ...(cambios.get(p.id) ?? {}), ...c });
   for (const s of ant.sueldos) {
     const p = porAlias.get(s.alias);
     if (!p) continue;
-    const cambio: Partial<Persona> = {};
-    if (s.sueldo != null && s.sueldo > 0 && s.sueldo !== p.sueldo) cambio.sueldo = s.sueldo;
-    if (s.asignacion != null && s.asignacion !== p.asignacionFamiliar) cambio.asignacionFamiliar = s.asignacion;
-    if (s.segun != null && s.segun !== p.valorHoraSegun) cambio.valorHoraSegun = s.segun;
-    if (Object.keys(cambio).length) {
-      config = { ...config, personas: config.personas.map((x) => (x.id === p.id ? { ...x, ...cambio } : x)) };
-      cambiados.push(p.alias);
-    }
+    const c: Partial<Persona> = {};
+    if (s.sueldo != null && s.sueldo > 0 && s.sueldo !== p.sueldo) c.sueldo = s.sueldo;
+    if (s.asignacion != null && s.asignacion !== p.asignacionFamiliar) c.asignacionFamiliar = s.asignacion;
+    if (s.segun != null && s.segun !== p.valorHoraSegun) c.valorHoraSegun = s.segun;
+    if (Object.keys(c).length) sueldos.push(p.alias);
+    if (s.empresa && !p.empresa) c.empresa = s.empresa;
+    if (Object.keys(c).length) add(p, c);
   }
-  const avisos = cambiados.length ? [`Se tomaron del Excel anterior el sueldo / asignación de: ${cambiados.join(', ')}. Quedan guardados en "Personas y reglas".`] : [];
+  for (const pa of ant.personas) {
+    const p = porAlias.get(pa.alias);
+    const h = pa.horario;
+    if (!p || !h) continue;
+    const c: Partial<Persona> = {};
+    if (h.fechaIngreso && !p.fechaIngreso) c.fechaIngreso = h.fechaIngreso;
+    const distinto = h.entrada !== p.entrada || h.salidaLV !== p.salidaLV || h.salidaSab !== p.salidaSab || h.extrasDesdeLV !== p.extrasDesdeLV ||
+      (h.entradaSab ?? def.entradaSab) !== p.entradaSab || h.descuenta !== p.descuenta || h.horasSemanales !== p.horasSemanales;
+    if (esDefecto(p) && distinto) {
+      Object.assign(c, {
+        entrada: h.entrada, salidaLV: h.salidaLV, salidaSab: h.salidaSab, extrasDesdeLV: h.extrasDesdeLV,
+        entradaSab: h.entradaSab ?? def.entradaSab, descuenta: h.descuenta, horasSemanales: h.horasSemanales,
+      });
+      horarios.push(p.alias);
+    }
+    if (Object.keys(c).length) add(p, c);
+  }
+  const config = cambios.size ? { ...cfg, personas: cfg.personas.map((x) => (cambios.has(x.id) ? { ...x, ...cambios.get(x.id) } : x)) } : cfg;
+  const avisos: string[] = [];
+  if (sueldos.length) avisos.push(`Se tomaron del Excel anterior el sueldo / asignación de: ${sueldos.join(', ')}. Quedan guardados en "Personas y reglas".`);
+  if (horarios.length) avisos.push(`Se tomó del Excel anterior el horario de: ${horarios.join(', ')} (en la página tenían el horario por defecto).`);
   return { config, avisos };
 }
+
+/** @deprecated nombre anterior */
+export const aplicarSueldos = aplicarDatosAnterior;

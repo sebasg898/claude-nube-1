@@ -13,6 +13,13 @@ interface Props {
   casos: CasoListado[];
   hasta: string;
   setHasta: (s: string) => void;
+  desde: string;
+  setDesde: (s: string) => void;
+  /** El Excel anterior y el reporte nuevo comparten días. */
+  seCruzan: boolean;
+  /** Se juntan en un solo Excel (continuar el mismo período). */
+  juntar: boolean;
+  setJuntar: (v: boolean) => void;
   /** Rango total (reporte nuevo + Excel anterior). */
   rango: { inicio: string; fin: string } | null;
   avisos: string[];
@@ -58,7 +65,7 @@ export function Procesar(p: Props) {
       const wb = await generarExcel(p.mes, p.config, p.reporte, { logoBase64: logo });
       const buf = await excelABuffer(wb);
       const periodo = nombrePeriodo(p.mes.inicio, p.mes.hasta);
-      const nombre = `Asistencia ${periodo.charAt(0) + periodo.slice(1).toLowerCase()} (del ${ddmm(p.mes.inicio).replace('/', '-')} al ${ddmm(p.mes.hasta).replace('/', '-')}).xlsx`;
+      const nombre = `Asistencia ${periodo.replace(/ – /g, '-').toLowerCase().replace(/(^|[\s-])\S/g, (m) => m.toUpperCase())} (del ${ddmm(p.mes.inicio).replace('/', '-')} al ${ddmm(p.mes.hasta).replace('/', '-')}).xlsx`;
       const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
       const a = document.createElement('a');
       a.href = url;
@@ -102,9 +109,19 @@ export function Procesar(p: Props) {
               <>
                 <p className="font-semibold text-sky-900">Continuando: {p.anterior.nombre}</p>
                 <p className="text-sky-800">
-                  Excel anterior del {ddmm(p.anterior.inicio)} al {ddmm(p.anterior.fin)}.
-                  {p.anterior.copiados != null ? ` Se copiaron ${p.anterior.copiados} dato(s) que ya habías completado (horas escritas a mano y motivos).` : ' Ahora sube el reporte nuevo del reloj arriba.'}
+                  Excel anterior del {ddmm(p.anterior.inicio)} al {ddmm(p.anterior.fin)}.{' '}
+                  {!p.reporte
+                    ? 'Ahora sube el reporte del reloj arriba.'
+                    : p.juntar
+                      ? `Se continúa el mismo período: se copiaron ${p.anterior.copiados ?? 0} dato(s) que ya habías completado.`
+                      : 'Es de otro período que el reporte: se empieza un período nuevo y del Excel anterior solo se tomaron sueldos, asignación y horarios.'}
                 </p>
+                {p.reporte && (
+                  <label className="mt-1 flex items-center gap-2 text-xs text-sky-900">
+                    <input type="checkbox" checked={p.juntar} onChange={(e) => p.setJuntar(e.target.checked)} />
+                    Juntar el Excel anterior y el reporte en un solo Excel {p.seCruzan ? '(recomendado: comparten días)' : '(no comparten días: el Excel saldría con los dos períodos)'}
+                  </label>
+                )}
               </>
             ) : (
               <>
@@ -125,12 +142,16 @@ export function Procesar(p: Props) {
 
         {p.reporte && p.mes && p.rango && (
           <div className="mt-4 grid gap-3 sm:grid-cols-4">
-            <Dato titulo={p.anterior ? 'Período (reporte + Excel anterior)' : 'Período del reporte'} valor={`${ddmm(p.rango.inicio)} al ${ddmm(p.rango.fin)}`} />
+            <Dato titulo={p.anterior && p.juntar ? 'Período (reporte + Excel anterior)' : 'Período del reporte'} valor={`${ddmm(p.rango.inicio)} al ${ddmm(p.rango.fin)}`} />
             <Dato titulo="Personas en el reloj" valor={String(p.reporte.personas.length)} sub={`${p.mes.filas.length} activas`} />
             <label className="rounded-lg bg-stone-50 p-3 sm:col-span-2">
-              <span className="block text-xs font-semibold uppercase text-stone-500">Calcular hasta el día</span>
-              <input type="date" value={p.hasta} min={p.rango.inicio} max={p.rango.fin} onChange={(e) => e.target.value && p.setHasta(e.target.value)} className="mt-1" />
-              <span className="mt-1 block text-xs text-stone-500">Por defecto: todo el rango (aunque abarque varios meses). Puedes elegir un día anterior para ver cómo va.</span>
+              <span className="block text-xs font-semibold uppercase text-stone-500">Calcular del día … al día …</span>
+              <span className="mt-1 flex flex-wrap items-center gap-2">
+                <input type="date" value={p.desde} min={p.rango.inicio} max={p.hasta} onChange={(e) => e.target.value && p.setDesde(e.target.value)} />
+                <span className="text-sm text-stone-500">al</span>
+                <input type="date" value={p.hasta} min={p.desde} max={p.rango.fin} onChange={(e) => e.target.value && p.setHasta(e.target.value)} />
+              </span>
+              <span className="mt-1 block text-xs text-stone-500">Por defecto: todo el rango (aunque abarque varios meses). Puedes acortarlo si el reporte trae días de más.</span>
             </label>
           </div>
         )}

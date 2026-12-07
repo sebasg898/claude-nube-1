@@ -15,7 +15,12 @@ falta un dato, y un **Resumen de la bolsa de horas** que se recalcula solo con f
 
 ### Continuar un Excel ya trabajado
 
-- Rango final: desde el primer día del más antiguo hasta el último del más nuevo (aunque solo se traslapen algunos días).
+- **Mismo período** (el Excel anterior y el reporte comparten días): se juntan en un solo Excel (se puede desmarcar).
+  **Período nuevo** (no comparten días, p. ej. el mes siguiente): se empieza un Excel nuevo y del anterior solo se toman sueldos,
+  asignación, empresa, fecha de ingreso y horarios (estos solo si en la página la persona sigue con el horario por defecto).
+  Los datos se aplican aunque el Excel se suba antes que el reporte o en otra computadora.
+- "Calcular del día … al día …": por defecto todo el rango; se puede acortar.
+- Rango al juntar: desde el primer día del más antiguo hasta el último del más nuevo (aunque solo se traslapen algunos días).
 - Días del traslape: marcadas del reporte nuevo. Días que solo están en el Excel anterior: las marcadas de su fila "Reloj".
 - Si el reloj de un día no cambió, se respeta exactamente cómo lo dejó (entrada, salida y motivo, aunque haya elegido otra marcada).
   Si el reporte nuevo trae marcadas distintas para ese día, se vuelve a leer del reloj y solo se mantiene lo que escribió a mano
