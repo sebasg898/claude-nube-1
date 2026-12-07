@@ -157,7 +157,7 @@ export interface DiaCalculo {
   extra2: Min;
   /** Horas trabajadas en domingo o feriado (100%). */
   enFeriado: Min;
-  /** Horas en contra (tardanza, salida antes de hora, Falta). Van aparte, no se descuentan de las extras. */
+  /** Horas en contra (tardanza, salida antes de hora, Falta). Se descuentan de las extras de los primeros días. */
   contra: Min;
   /** Horas canjeadas (motivo "Compensado"). Se descuentan de las extras de los primeros días. */
   compensado: Min;
@@ -254,7 +254,7 @@ export interface Neto {
 }
 
 /**
- * Descuenta las horas compensadas del período de las extras de los primeros días
+ * Descuenta las horas del período (compensadas, estudio y en contra) de las extras de los primeros días
  * (en orden de fecha y, dentro de cada día, primero las del 35%).
  * Devuelve lo que queda por día y las compensadas que no alcanzaron a cubrirse (nos debe).
  */

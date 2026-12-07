@@ -52,7 +52,11 @@ export interface Totales {
   neto1: Min;
   neto2: Min;
   enFeriado: Min;
-  /** Compensadas + estudio que no alcanzaron a cubrirse con extras: horas que la persona debe. */
+  /** Compensadas + estudio + horas en contra que se descuentan de las extras. */
+  descuento: Min;
+  /** Lo que realmente se descontó de las extras (≤ extras). */
+  descontado: Min;
+  /** Horas a descontar que no alcanzaron a cubrirse con extras: horas que la persona debe. */
   nosDebe: Min;
   contra: Min;
   pendientes: number;
@@ -189,7 +193,7 @@ export function construirMes(rep: Reporte, cfg: Config, hasta: ISODate, edicione
 /** Totales de una persona. También reparte las compensadas sobre las extras (guarda el neto de cada día). */
 export function totales(p: Persona, dias: Dia[], r: Reglas): Totales {
   const t: Totales = {
-    trabajado: 0, base: 0, extra1: 0, extra2: 0, compensado: 0, estudio: 0, neto1: 0, neto2: 0, enFeriado: 0, nosDebe: 0, contra: 0,
+    trabajado: 0, base: 0, extra1: 0, extra2: 0, compensado: 0, estudio: 0, descuento: 0, descontado: 0, neto1: 0, neto2: 0, enFeriado: 0, nosDebe: 0, contra: 0,
     pendientes: 0, faltas: 0, dias: 0, valorHora: 0, monto: 0, montoOcho: 0, montoReales: 0, totalMes: 0,
   };
   for (const d of dias) {
@@ -205,14 +209,16 @@ export function totales(p: Persona, dias: Dia[], r: Reglas): Totales {
     if (d.calc.falta) t.faltas++;
     if (d.aplica && d.entrada != null) t.dias++;
   }
-  // Compensadas y estudio se descuentan de las extras de los primeros días
-  const { netos, nosDebe } = descontarCompensadas(dias.map((d) => d.calc), t.compensado + t.estudio);
+  // Compensadas, estudio y horas en contra se descuentan de las extras de los primeros días
+  t.descuento = t.compensado + t.estudio + t.contra;
+  const { netos, nosDebe } = descontarCompensadas(dias.map((d) => d.calc), t.descuento);
   dias.forEach((d, i) => {
     d.neto = netos[i];
     t.neto1 += netos[i].neto1;
     t.neto2 += netos[i].neto2;
   });
   t.nosDebe = nosDebe;
+  t.descontado = t.extra1 + t.extra2 - t.neto1 - t.neto2;
   // El pago se calcula día por día (igual que en el Excel) y se suma.
   const pagoCon = (vh: number) => redondear2(dias.reduce((acc, d) => acc + solesDia(d, vh, r).total, 0));
   t.valorHora = valorHora(p, r, p.valorHoraSegun);

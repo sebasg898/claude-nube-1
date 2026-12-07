@@ -163,13 +163,14 @@ export function Procesar(p: Props) {
                     <th className="p-2 text-right">Extras {pct2}</th>
                     <th className="p-2 text-right">Compen&shy;sadas</th>
                     <th className="p-2 text-right">Estudio</th>
+                    <th className="p-2 text-right">En contra</th>
+                    <th className="p-2 text-right">Total a descontar</th>
                     <th className="p-2 text-right">A pagar {pct1}</th>
                     <th className="p-2 text-right">A pagar {pct2}</th>
                     <th className="p-2 text-right">Dom./fer. {pctF}</th>
                     <th className="p-2 text-right">Pago extras</th>
                     <th className="p-2 text-right">Sueldo + extras</th>
                     <th className="p-2 text-right">Nos debe</th>
-                    <th className="p-2 text-right">En contra</th>
                     <th className="p-2 text-center">Por completar</th>
                     <th className="p-2" />
                   </tr>
@@ -186,6 +187,8 @@ export function Procesar(p: Props) {
                           <td className="p-2 text-right text-green-700">{hm(f.tot.extra2)}</td>
                           <td className="p-2 text-right font-semibold text-purple-700">{hm(f.tot.compensado)}</td>
                           <td className="p-2 text-right font-semibold text-orange-700">{hm(f.tot.estudio)}</td>
+                          <td className="p-2 text-right font-semibold text-red-700">{hm(f.tot.contra)}</td>
+                          <td className="p-2 text-right font-bold text-red-800">{hm(f.tot.descuento)}</td>
                           <td className="p-2 text-right font-semibold text-green-800">{hm(f.tot.neto1)}</td>
                           <td className="p-2 text-right font-semibold text-green-800">{hm(f.tot.neto2)}</td>
                           <td className="p-2 text-right font-semibold text-sky-800">{hm(f.tot.enFeriado)}</td>
@@ -205,13 +208,12 @@ export function Procesar(p: Props) {
                           </td>
                           <td className="whitespace-nowrap p-2 text-right">{f.persona.sueldo > 0 ? soles(f.tot.totalMes) : ''}</td>
                           <td className="p-2 text-right font-bold text-red-700">{hm(f.tot.nosDebe)}</td>
-                          <td className="p-2 text-right text-red-700">{hm(f.tot.contra)}</td>
                           <td className="p-2 text-center">{f.tot.pendientes ? <span className="rounded bg-yellow-300 px-2 font-bold">{f.tot.pendientes}</span> : <span className="text-green-700">✔</span>}</td>
                           <td className="p-2 text-right text-stone-400">{ab ? '▲' : '▼ días'}</td>
                         </tr>
                         {ab && (
                           <tr>
-                            <td colSpan={15} className="bg-stone-50 p-2">
+                            <td colSpan={16} className="bg-stone-50 p-2">
                               <DetallePersona fila={f} pct1={pct1} pct2={pct2} />
                             </td>
                           </tr>
@@ -222,8 +224,8 @@ export function Procesar(p: Props) {
                 </tbody>
               </table>
               <p className="mt-2 text-xs text-stone-500">
-                Cada día, las primeras {p.config.reglas.tramo1Min / 60} h extras van al {pct1} y el resto al {pct2}. Las compensadas y el estudio se descuentan de las extras
-                de los primeros días (primero las del {pct2}); si no alcanzan, aparece en “Nos debe”. Las demás horas en contra van aparte. Los días por completar cuentan como 0
+                Cada día, las primeras {p.config.reglas.tramo1Min / 60} h extras van al {pct1} y el resto al {pct2}. Compensadas, estudio y horas en contra (tardanzas,
+                salidas antes, faltas) se descuentan de las extras de los primeros días (primero las del {pct2}); si no alcanzan, aparece en “Nos debe”. Los días por completar cuentan como 0
                 hasta que se llenen en el Excel.
               </p>
             </div>
@@ -296,6 +298,7 @@ function DetallePersona({ fila, pct1, pct2 }: { fila: Mes['filas'][number]; pct1
           <th className="p-1 text-right">En contra</th>
           <th className="p-1 text-right">Compensadas</th>
           <th className="p-1 text-right">Estudio</th>
+          <th className="p-1 text-right">Descontado</th>
           <th className="p-1 text-right">S/ {pct1}</th>
           <th className="p-1 text-right">S/ {pct2}</th>
           <th className="p-1 text-right">S/ día</th>
@@ -319,6 +322,7 @@ function DetallePersona({ fila, pct1, pct2 }: { fila: Mes['filas'][number]; pct1
               <td className="p-1 text-right font-mono text-red-700">{hm(d.calc.contra)}</td>
               <td className="p-1 text-right font-mono text-purple-700">{hm(d.calc.compensado)}</td>
               <td className="p-1 text-right font-mono text-orange-700">{hm(d.calc.estudio)}</td>
+              <td className="p-1 text-right font-mono font-bold text-red-800">{hm(d.calc.extra1 + d.calc.extra2 - d.neto.neto1 - d.neto.neto2)}</td>
               <td className="whitespace-nowrap p-1 text-right font-mono text-amber-800">{d.soles.s1 ? d.soles.s1.toFixed(2) : ''}</td>
               <td className="whitespace-nowrap p-1 text-right font-mono text-amber-800">{d.soles.s2 ? d.soles.s2.toFixed(2) : ''}</td>
               <td className="whitespace-nowrap p-1 text-right font-mono font-bold text-amber-900">{d.soles.total ? d.soles.total.toFixed(2) : ''}</td>

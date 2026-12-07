@@ -54,7 +54,8 @@ describe.skipIf(!hayLibreOffice)('Excel generado (datos sintéticos)', () => {
       ws.getCell(filaBloque(i) + FILA[fila], col(fecha)).value = v;
     };
     // Ana 7/9 (una marcada 08:30): Compensado, salió 13:00 → 300 min compensados.
-    // Se descuentan: día 2 (65), día 5 sáb (97 al 35% y 120 al 25%) y 18 min del 35% del día 10 (de 1:30 quedan 1:12).
+    // Se descuentan 300 compensadas + 89 en contra (tardanzas 10 + 71, salida 8 antes) = 389:
+    // día 2 (65), día 5 sáb (97 al 35% y 120 al 25%), día 10 (90 al 35% y 17 de los 120 al 25%) → quedan 103 min al 25%.
     set(0, 'motivo', '2026-09-07', 'Compensado');
     set(0, 'salida', '2026-09-07', 13 / 24);
     // Beto (jornada de su horario: 8:45 L-V, 3:30 sáb): 4/9 Compensado (525), sáb 5/9 Estudio (210, también se
@@ -74,15 +75,19 @@ describe.skipIf(!hayLibreOffice)('Excel generado (datos sintéticos)', () => {
     const asis = x.Sheets[HOJAS.asis];
     const r0 = RES.primeraFila;
     const a = mes.filas[0].tot;
-    expect([min(res, r0, RES.compensado), min(res, r0, RES.neto2), min(res, r0, RES.neto1), min(res, r0, RES.nosDebe)])
-      .toEqual([300, a.extra2 - 97 - 18, a.extra1 - (65 + 120), 0]);
+    expect(a.contra).toBe(89);
+    expect([min(res, r0, RES.compensado), min(res, r0, RES.contra), min(res, r0, RES.descuento), min(res, r0, RES.neto2), min(res, r0, RES.neto1), min(res, r0, RES.nosDebe)])
+      .toEqual([300, 89, 389, 0, 103, 0]);
     expect(min(asis, filaBloque(0) + FILA.neto1, col('2026-09-05'))).toBe(0);
-    expect(min(asis, filaBloque(0) + FILA.neto2, col('2026-09-10'))).toBe(72);
-    expect(min(asis, filaBloque(0) + FILA.neto1, col('2026-09-10'))).toBe(120);
-    // Beto: 525 compensadas + 210 de estudio contra sus extras (todas consumidas), el resto "nos debe"; la falta va en contra aparte
+    expect(min(asis, filaBloque(0) + FILA.neto2, col('2026-09-10'))).toBe(0);
+    expect(min(asis, filaBloque(0) + FILA.neto1, col('2026-09-10'))).toBe(103);
+    // La fila "Descontado de extras" muestra en qué días se restaron
+    expect(['2026-09-02', '2026-09-05', '2026-09-10'].map((f) => min(asis, filaBloque(0) + FILA.descontado, col(f)))).toEqual([65, 217, 107]);
+    // Beto: 525 compensadas + 210 de estudio + en contra (falta 525 + lo que ya tenía) contra sus extras (todas consumidas); el resto "nos debe" 
     const b = mes.filas[1].tot;
     expect([min(res, r0 + 1, RES.compensado), min(res, r0 + 1, RES.estudio)]).toEqual([525, 210]);
-    expect([min(res, r0 + 1, RES.neto1), min(res, r0 + 1, RES.neto2), min(res, r0 + 1, RES.nosDebe)]).toEqual([0, 0, 735 - b.extra1 - b.extra2]);
+    expect([min(res, r0 + 1, RES.neto1), min(res, r0 + 1, RES.neto2), min(res, r0 + 1, RES.nosDebe)]).toEqual([0, 0, 735 + b.contra + 525 - b.extra1 - b.extra2]);
+    expect(min(res, r0 + 1, RES.descuento)).toBe(735 + b.contra + 525);
     expect([min(res, r0 + 1, RES.contra), num(res, r0 + 1, RES.faltas)]).toEqual([b.contra + 525, 1]);
     expect([num(res, r0 + 1, RES.valorHora), num(res, r0 + 1, RES.monto), num(res, r0 + 1, RES.totalMes)]).toEqual([10, 0, 2400]);
     // Monto de Ana = netos × valor hora × recargo
@@ -91,8 +96,8 @@ describe.skipIf(!hayLibreOffice)('Excel generado (datos sintéticos)', () => {
     // El pago es la suma de los soles de cada día (cada parte redondeada a céntimos)
     const asisCol = (fecha: string) => col(fecha);
     const diaTotal = (fecha: string) => num(asis, filaBloque(0) + FILA.solesTotal, asisCol(fecha));
-    expect(num(asis, filaBloque(0) + FILA.soles2, col('2026-09-10'))).toBe(Math.round((72 / 60) * 10.47 * 1.35 * 100) / 100);
-    expect(num(asis, filaBloque(0) + FILA.soles1, col('2026-09-10'))).toBe(Math.round(2 * 10.47 * 1.25 * 100) / 100);
+    expect(num(asis, filaBloque(0) + FILA.soles2, col('2026-09-10'))).toBe(0);
+    expect(num(asis, filaBloque(0) + FILA.soles1, col('2026-09-10'))).toBe(Math.round((103 / 60) * 10.47 * 1.25 * 100) / 100);
     expect(diaTotal('2026-09-06')).toBe(Math.round(4 * 10.47 * 2 * 100) / 100); // domingo: 4 h al 100%
     expect(diaTotal('2026-09-02')).toBe(0); // sus extras se usaron para compensar
     const pago = mes.fechas.reduce((acc, f) => acc + diaTotal(f.fecha), 0);
