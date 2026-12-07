@@ -149,10 +149,10 @@ export async function generarExcel(mes: Mes, cfg: Config, _rep: Reporte, op: Opc
     const ws = asis;
     ponerLogo(ws);
     ws.getColumn(1).width = 13;
-    ws.getColumn(2).width = 14;
+    ws.getColumn(2).width = 17;
     for (let i = 0; i < nD; i++) ws.getColumn(cDia(i)).width = 7.3;
     ws.getColumn(cTot).width = 10;
-    ws.getColumn(cEtq2).width = 14;
+    ws.getColumn(cEtq2).width = 17;
     for (let c = cPar; c <= PAR.entSab; c++) ws.getColumn(c).hidden = true;
 
     const t = ws.getCell(1, 4);
