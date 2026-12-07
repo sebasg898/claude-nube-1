@@ -57,9 +57,10 @@ describe.skipIf(!hayLibreOffice)('Excel generado (datos sintéticos)', () => {
     // Se descuentan: día 2 (65), día 5 sáb (97 al 35% y 120 al 25%) y 18 min del 35% del día 10 (de 1:30 quedan 1:12).
     set(0, 'motivo', '2026-09-07', 'Compensado');
     set(0, 'salida', '2026-09-07', 13 / 24);
-    // Beto (40 h/semana → jornada 6:40): 4/9 y 5/9 sin marcas → Compensado (400 + 210) y 7/9 → Falta (400, aparte)
+    // Beto (jornada de su horario: 8:45 L-V, 3:30 sáb): 4/9 Compensado (525), sáb 5/9 Estudio (210, también se
+    // descuenta de las extras) y 7/9 Falta (525, aparte)
     set(1, 'motivo', '2026-09-04', 'Compensado');
-    set(1, 'motivo', '2026-09-05', 'Compensado');
+    set(1, 'motivo', '2026-09-05', 'Estudio');
     set(1, 'motivo', '2026-09-07', 'Falta');
     // En el Resumen: Ana pasa a sueldo 2400 con asignación (valor hora 10.47); Beto vuelve a 30 días × 8 h (10.00)
     const wr = wb.getWorksheet(HOJAS.resumen)!;
@@ -78,10 +79,11 @@ describe.skipIf(!hayLibreOffice)('Excel generado (datos sintéticos)', () => {
     expect(min(asis, filaBloque(0) + FILA.neto1, col('2026-09-05'))).toBe(0);
     expect(min(asis, filaBloque(0) + FILA.neto2, col('2026-09-10'))).toBe(72);
     expect(min(asis, filaBloque(0) + FILA.neto1, col('2026-09-10'))).toBe(120);
-    // Beto: 610 compensadas contra sus extras (todas consumidas), el resto "nos debe"; la falta va en contra
+    // Beto: 525 compensadas + 210 de estudio contra sus extras (todas consumidas), el resto "nos debe"; la falta va en contra aparte
     const b = mes.filas[1].tot;
-    expect([min(res, r0 + 1, RES.neto1), min(res, r0 + 1, RES.neto2), min(res, r0 + 1, RES.nosDebe)]).toEqual([0, 0, 610 - b.extra1 - b.extra2]);
-    expect([min(res, r0 + 1, RES.contra), num(res, r0 + 1, RES.faltas)]).toEqual([b.contra + 400, 1]);
+    expect([min(res, r0 + 1, RES.compensado), min(res, r0 + 1, RES.estudio)]).toEqual([525, 210]);
+    expect([min(res, r0 + 1, RES.neto1), min(res, r0 + 1, RES.neto2), min(res, r0 + 1, RES.nosDebe)]).toEqual([0, 0, 735 - b.extra1 - b.extra2]);
+    expect([min(res, r0 + 1, RES.contra), num(res, r0 + 1, RES.faltas)]).toEqual([b.contra + 525, 1]);
     expect([num(res, r0 + 1, RES.valorHora), num(res, r0 + 1, RES.monto), num(res, r0 + 1, RES.totalMes)]).toEqual([10, 0, 2400]);
     // Monto de Ana = netos × valor hora × recargo
     const n1 = min(res, r0, RES.neto1), n2 = min(res, r0, RES.neto2), fer = min(res, r0, RES.feriado);

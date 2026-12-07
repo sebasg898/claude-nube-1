@@ -157,10 +157,12 @@ export interface DiaCalculo {
   extra2: Min;
   /** Horas trabajadas en domingo o feriado (100%). */
   enFeriado: Min;
-  /** Horas en contra (tardanza, salida antes de hora, Estudio, Falta). Van aparte. */
+  /** Horas en contra (tardanza, salida antes de hora, Falta). Van aparte, no se descuentan de las extras. */
   contra: Min;
   /** Horas canjeadas (motivo "Compensado"). Se descuentan de las extras de los primeros días. */
   compensado: Min;
+  /** Horas de estudio (motivo "Estudio"): son horas en contra que también se descuentan de las extras. */
+  estudio: Min;
   /** Falta un dato (celda amarilla). */
   pendiente: boolean;
   /** Salida igual o anterior a la entrada (casi siempre: hora escrita en formato de 12 h). */
@@ -168,10 +170,12 @@ export interface DiaCalculo {
   falta: boolean;
 }
 
-/** Jornada de un día completo (para Falta, Estudio o Compensado sin marcadas). */
-export function jornada(p: Persona, tipo: DayType): Min {
-  const fin = tipo === 'SAB' ? p.salidaSab : p.salidaLV;
-  return Math.min(Math.round((p.horasSemanales * 60) / 6), fin - entradaDe(p, tipo));
+/**
+ * Jornada de un día completo (para Falta, Estudio o Compensado sin marcadas): su horario del día
+ * menos el refrigerio si corresponde. Con 08:30–18:00 → 8:45; sábado 08:30–12:00 → 3:30.
+ */
+export function jornada(p: Persona, tipo: DayType, r: Reglas): Min {
+  return diaCompleto(p, tipo, r);
 }
 
 /** Horas trabajadas de un día normal completo (Vacaciones / Salud). */
@@ -193,7 +197,7 @@ export function descuentaAlmuerzo(e: Min, s: Min): boolean {
  * (ver excel.ts); la prueba de coherencia compara ambos.
  */
 export function calcularDia(d: DiaInput, tipo: DayType, p: Persona, r: Reglas, aplica: boolean): DiaCalculo {
-  const z: DiaCalculo = { trabajado: 0, extra1: 0, extra2: 0, enFeriado: 0, contra: 0, compensado: 0, pendiente: false, alerta: false, falta: false };
+  const z: DiaCalculo = { trabajado: 0, extra1: 0, extra2: 0, enFeriado: 0, contra: 0, compensado: 0, estudio: 0, pendiente: false, alerta: false, falta: false };
   if (!aplica) return z;
   const m = d.motivo.trim().toLowerCase();
   const e = d.entrada;
@@ -235,9 +239,9 @@ export function calcularDia(d: DiaInput, tipo: DayType, p: Persona, r: Reglas, a
     if (e != null && e - ini >= Math.max(r.tardanzaDesde, 1)) faltan += e - ini;
     if (s != null && s < fin) faltan += fin - s;
     const sinMarcas = e == null && s == null;
-    if (m === 'falta') z.contra = jornada(p, tipo);
-    else if (m === 'compensado') z.compensado = sinMarcas ? jornada(p, tipo) : faltan;
-    else if (m === 'estudio') z.contra = sinMarcas ? jornada(p, tipo) : faltan;
+    if (m === 'falta') z.contra = jornada(p, tipo, r);
+    else if (m === 'compensado') z.compensado = sinMarcas ? jornada(p, tipo, r) : faltan;
+    else if (m === 'estudio') z.estudio = sinMarcas ? jornada(p, tipo, r) : faltan;
     else z.contra = faltan;
   }
   return z;

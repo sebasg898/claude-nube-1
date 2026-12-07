@@ -113,25 +113,26 @@ describe('motivos', () => {
     }
   });
 
-  it('Falta: la jornada es hora en contra y cuenta como falta', () => {
-    expect(calc(null, null, 'Falta')).toMatchObject({ pendiente: false, falta: true, contra: 480, extra1: 0 });
+  it('Falta: la jornada completa (08:30–18:00 menos 45 min = 8:45) es hora en contra y cuenta como falta', () => {
+    expect(calc(null, null, 'Falta')).toMatchObject({ pendiente: false, falta: true, contra: 525, extra1: 0 });
     expect(calc(null, null, 'Falta', 'SAB').contra).toBe(210);
   });
 
-  it('Estudio: horas en contra (día completo o lo que faltó)', () => {
-    expect(calc(null, null, 'Estudio')).toMatchObject({ pendiente: false, contra: 480 });
-    expect(calc('08:30', '13:00', 'Estudio')).toMatchObject({ contra: 300, compensado: 0 });
+  it('Estudio: va a su fila (en contra) y no a "En contra" aparte (día completo o lo que faltó)', () => {
+    expect(calc(null, null, 'Estudio')).toMatchObject({ pendiente: false, estudio: 525, contra: 0 });
+    expect(calc('08:30', '13:00', 'Estudio')).toMatchObject({ estudio: 300, contra: 0, compensado: 0 });
     expect(calc('08:30', null, 'Estudio').pendiente).toBe(true);
   });
 
   it('Compensado: lo que falta va a compensadas, no a en contra', () => {
-    expect(calc(null, null, 'Compensado')).toMatchObject({ pendiente: false, contra: 0, compensado: 480 });
+    expect(calc(null, null, 'Compensado')).toMatchObject({ pendiente: false, contra: 0, compensado: 525 });
     expect(calc('08:40', '16:00', 'Compensado')).toMatchObject({ contra: 0, compensado: 10 + 120 });
     expect(calc('08:30', null, 'Compensado').pendiente).toBe(true);
   });
 
   it('medio tiempo / jornada distinta y personas que no descuentan', () => {
-    expect(calc(null, null, 'Falta', 'LV', base({ horasSemanales: 24 })).contra).toBe(240);
+    // La jornada sale de su horario: medio tiempo 08:30–12:30 → 4 h (sin refrigerio)
+    expect(calc(null, null, 'Falta', 'LV', base({ salidaLV: h('12:30'), extrasDesdeLV: h('12:30') })).contra).toBe(240);
     expect(calc(null, null, 'Falta', 'LV', base({ descuenta: false }))).toMatchObject({ contra: 0, falta: true });
     const seb = base({ horasSemanales: 24, salidaLV: h('12:00'), extrasDesdeLV: h('18:00'), descuenta: false });
     expect(calc('08:31', '12:14', '', 'LV', seb)).toMatchObject({ extra1: 0, contra: 0, pendiente: false });
@@ -186,7 +187,7 @@ describe('turno distinto en semana y sábado (caso Victor)', () => {
     expect([c.entrada, c.salida]).toEqual([h('08:25'), h('12:40')]);
     expect(r).toMatchObject({ extra1: 40, contra: 0 });
     expect(dia(['08:45', '12:00'], 'SAB', vic).r.contra).toBe(15);
-    expect(calcularDia({ entrada: null, salida: null, motivo: 'Falta' }, 'LV', vic, cfg.reglas, true).contra).toBe(285);
+    expect(calcularDia({ entrada: null, salida: null, motivo: 'Falta' }, 'LV', vic, cfg.reglas, true).contra).toBe(300); // 17:00–22:00, sin refrigerio
   });
 
   it('valor hora: 30 días × 8 h o según sus horas reales', () => {

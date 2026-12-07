@@ -20,9 +20,9 @@ const h = (s: string) => {
 };
 
 // Primer corte: 01/09 al 12/09
-const ANA_1 = { '2026-09-01': '08:2518:14', '2026-09-02': '08:30', '2026-09-03': '08:2519:00', '2026-09-04': '', '2026-09-08': '08:2918:05', '2026-09-10': '08:3018:00' };
+const ANA_1 = { '2026-09-09': '08:1013:0113:45', '2026-09-01': '08:2518:14', '2026-09-02': '08:30', '2026-09-03': '08:2519:00', '2026-09-04': '', '2026-09-08': '08:2918:05', '2026-09-10': '08:3018:00' };
 // Reporte nuevo: 08/09 al 19/09 (se traslapa del 08 al 12). El 10/09 ahora trae una salida distinta (18:45).
-const ANA_2 = { '2026-09-08': '08:2918:05', '2026-09-10': '08:3018:45', '2026-09-15': '08:2020:00', '2026-09-16': '08:30' };
+const ANA_2 = { '2026-09-09': '08:1013:0113:45', '2026-09-08': '08:2918:05', '2026-09-10': '08:3018:45', '2026-09-15': '08:2020:00', '2026-09-16': '08:30' };
 
 async function excelCompletado(dir: string) {
   const rep1 = leerReporte(reporteSintetico([{ id: '10', nombre: 'Ana Uno', dias: ANA_1 }, { id: '11', nombre: 'Beto Dos', dias: { '2026-09-01': '08:3018:00' } }], '2026-09-01', '2026-09-12'));
@@ -39,6 +39,9 @@ async function excelCompletado(dir: string) {
   ws.getCell(filaBloque(0) + FILA.motivo, col('2026-09-04')).value = 'Vacaciones';
   ws.getCell(filaBloque(0) + FILA.salida, col('2026-09-10')).value = h('18:00') / 1440; // ya era del reloj: no es edición
   ws.getCell(filaBloque(1) + FILA.motivo, col('2026-09-02')).value = 'Falta';
+  // 09/09: el reloj tiene 08:10 13:01 13:45 (la página no toma salida); ella decide que salió a las 13:45 y pone Estudio
+  ws.getCell(filaBloque(0) + FILA.salida, col('2026-09-09')).value = h('13:45') / 1440;
+  ws.getCell(filaBloque(0) + FILA.motivo, col('2026-09-09')).value = 'Estudio';
   const res = wb.getWorksheet(HOJAS.resumen)!;
   res.getCell(RES.primeraFila, RES.sueldo).value = 2400;
   res.getCell(RES.primeraFila, RES.asignacion).value = 'Sí';
@@ -68,22 +71,24 @@ describe('Continuar un Excel ya trabajado', () => {
     const rep2 = leerReporte(reporteSintetico([{ id: '10', nombre: 'Ana Uno', dias: ANA_2 }, { id: '11', nombre: 'Beto Dos', dias: {} }], '2026-09-08', '2026-09-19'));
     const c = combinarConAnterior(rep2, ant, config);
     expect([c.rep.inicio, c.rep.fin, c.rep.sinDatos]).toEqual(['2026-09-01', '2026-09-19', []]);
-    expect(c.copiados).toBe(3); // salida a mano 02/09, Vacaciones 04/09, Falta de Beto 02/09
+    expect(c.copiados).toBe(4); // salida a mano 02/09, Vacaciones 04/09, Estudio 09/09, Falta de Beto 02/09
     const mes = construirMes(c.rep, config, corteMes(c.rep), c.ediciones);
     const dia = (m: Mes, i: number, f: string) => m.filas[i].dias.find((d) => d.fecha === f)!;
     // Días que solo estaban en el Excel anterior: marcadas del Excel + lo que completó
     expect(dia(mes, 0, '2026-09-01')).toMatchObject({ entrada: h('08:25'), salida: h('18:14') });
     expect(dia(mes, 0, '2026-09-02')).toMatchObject({ entrada: h('08:30'), salida: h('18:40'), calc: { pendiente: false, extra1: 40 } });
     expect(dia(mes, 0, '2026-09-04')).toMatchObject({ motivo: 'Vacaciones', calc: { pendiente: false } });
-    expect(dia(mes, 1, '2026-09-02').calc).toMatchObject({ falta: true, contra: 480 });
+    expect(dia(mes, 1, '2026-09-02').calc).toMatchObject({ falta: true, contra: 525 });
+    // 09/09: mismo reloj → se respeta la salida que ella eligió (13:45, que está en el reloj) y su motivo
+    expect(dia(mes, 0, '2026-09-09')).toMatchObject({ salida: h('13:45'), motivo: 'Estudio', calc: { pendiente: false, estudio: 255 } });
     // Días del traslape: manda el reloj nuevo (el 10/09 era del reloj, ahora 18:45)
     expect(dia(mes, 0, '2026-09-10').salida).toBe(h('18:45'));
     // Días nuevos
     expect(dia(mes, 0, '2026-09-15').calc.extra1).toBe(120);
     expect(dia(mes, 0, '2026-09-16').calc.pendiente).toBe(true);
-    // Lo que ella ya completó deja de estar pendiente: Ana tiene 2 pendientes menos que sin el Excel anterior (02/09 y 04/09)
+    // Lo que ella ya completó deja de estar pendiente: Ana tiene 3 pendientes menos que sin el Excel anterior (02, 04 y 09/09)
     const sinAnterior = construirMes(c.rep, config, corteMes(c.rep));
-    expect(sinAnterior.filas[0].tot.pendientes - mes.filas[0].tot.pendientes).toBe(2);
+    expect(sinAnterior.filas[0].tot.pendientes - mes.filas[0].tot.pendientes).toBe(3);
     expect(sinAnterior.filas[1].tot.pendientes - mes.filas[1].tot.pendientes).toBe(1);
     expect(mes.filas[0].tot.valorHora).toBe(10.47);
 

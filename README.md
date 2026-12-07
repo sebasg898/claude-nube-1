@@ -17,8 +17,9 @@ falta un dato, y un **Resumen de la bolsa de horas** que se recalcula solo con f
 
 - Rango final: desde el primer día del más antiguo hasta el último del más nuevo (aunque solo se traslapen algunos días).
 - Días del traslape: marcadas del reporte nuevo. Días que solo están en el Excel anterior: las marcadas de su fila "Reloj".
-- Se copian las horas escritas a mano (las que no coinciden con el reloj) y todos los motivos. Si ella escribió una hora y ahora
-  el reloj trae otra, se respeta la suya y la página lo avisa.
+- Si el reloj de un día no cambió, se respeta exactamente cómo lo dejó (entrada, salida y motivo, aunque haya elegido otra marcada).
+  Si el reporte nuevo trae marcadas distintas para ese día, se vuelve a leer del reloj y solo se mantiene lo que escribió a mano
+  (si choca con el reloj, se respeta lo suyo y la página lo avisa). Los motivos se copian siempre.
 - Si hay días sin datos entre ambos (hueco), se avisa y quedan en amarillo con la nota "no está en ningún reporte del reloj".
 - Horario, horas semanales, sueldo, etc. se guardan en "Personas y reglas" (en el navegador) y se aplican a todo el período.
 
@@ -29,9 +30,9 @@ Nada sale de la computadora. La configuración (personas y reglas) se guarda en 
 | Hoja | Qué tiene |
 |---|---|
 | Leeme | Cómo usarlo, motivos, horas extras y colores. |
-| Asistencia | Por persona: Reloj · Entrada (verde) · Salida (naranja) · Motivo · Horas trabajadas · Extra 25% · Extra 35% · Dom./Feriado · En contra · Compensadas · Extra 25% / 35% a pagar (después de descontar compensadas) · **S/ Extra 25% · S/ Extra 35% · S/ Total del día**. Columnas = días, con líneas por semana. |
+| Asistencia | Por persona: Reloj · Entrada (verde) · Salida (naranja) · Motivo · Horas trabajadas · Extra 25% · Extra 35% · Dom./Feriado · En contra · Compensadas · Estudio · Extra 25% / 35% a pagar (después de descontar compensadas) · **S/ Extra 25% · S/ Extra 35% · S/ Total del día**. Columnas = días, con líneas por semana. |
 | Semanal | Por semana (lunes a sábado): trabajadas, extra 25%, extra 35%, dom./feriado, en contra, compensadas. |
-| Resumen | Faltas · horas trabajadas · base del mes · **extras 25% / 35%** · compensadas · **horas a pagar 25% / 35% / dom.-feriado 100%** · sueldo (editable) · asig. familiar (Sí/No) · valor hora según (8 h / horas reales) · valor hora · **PAGO HORAS EXTRAS** · sueldo + extras · nos debe · horas en contra · datos por completar. Monto de la asignación familiar editable arriba. |
+| Resumen | Faltas · horas trabajadas · base del mes · **extras 25% / 35%** · compensadas · estudio · **horas a pagar 25% / 35% / dom.-feriado 100%** · sueldo (editable) · asig. familiar (Sí/No) · valor hora según (8 h / horas reales) · valor hora · **PAGO HORAS EXTRAS** · sueldo + extras · nos debe · horas en contra · datos por completar. Monto de la asignación familiar editable arriba. |
 
 - La página decide **entrada y salida** (o las deja vacías si hay duda); todo lo demás son fórmulas simples (`SI`, `MIN`, `MAX`, `SUMA`, `CONTAR.SI`, `CONTAR.SI.CONJUNTO`, `SUMAR.SI`, `SUMAPRODUCTO`). El horario de cada persona va en columnas ocultas de Asistencia; el valor hora está a la vista en el Resumen.
 - Hojas protegidas **sin contraseña**. `fullCalcOnLoad` activado. Validaciones: hora fuera de formato o salida antes que la entrada (aviso con confirmación); motivo solo de la lista.
@@ -42,11 +43,11 @@ Nada sale de la computadora. La configuración (personas y reglas) se guarda en 
 - **Horas extras** (D.S. 007-2002-TR, art. 10): cuentan si sale **30 min** o más después de su hora (18:30 / 12:30), desde su hora de salida (18:00 / 12:00).
   Cada día, las **2 primeras horas al 25%** y **desde la 3.ª al 35%**. Llegar temprano no suma.
 - **Domingo / feriado** trabajado: columna aparte, al **100%**. No se le descuentan compensadas.
-- **Compensadas** (motivo *Compensado*): se descuentan de las extras de los **primeros días del período**, y dentro de cada día **primero las del 35%**.
-  Si las compensadas superan las extras, la diferencia aparece en **"Nos debe"**.
-- **Horas en contra** (tardanza después de las 08:30, salida antes de hora, *Estudio*, *Falta*): van **aparte**; no se descuentan de las extras.
-- **Motivos** (lista cerrada): *Vacaciones* / *Salud* = día completo trabajado; *Compensado*; *Estudio* y *Falta* = en contra (*Falta* también se cuenta).
-  Jornada de un día completo = horas semanales ÷ 6 (8 h; sábado máx. 3:30).
+- **Compensadas** (motivo *Compensado*) y **Estudio** (en contra, fila propia): se descuentan de las extras de los **primeros días del período**,
+  y dentro de cada día **primero las del 35%**. Si superan las extras, la diferencia aparece en **"Nos debe"**.
+- **Horas en contra** (tardanza después de su entrada, salida antes de hora, *Falta*): van **aparte**; no se descuentan de las extras.
+- **Motivos** (lista cerrada): *Vacaciones* / *Salud* = día completo trabajado; *Compensado* y *Estudio* = se descuentan de las extras; *Falta* = en contra y se cuenta.
+  Jornada de un día completo = su horario menos el refrigerio (08:30–18:00 − 45 min = **8:45**; sábado 3:30).
 - **Valor hora** = (sueldo + asignación familiar si la recibe) ÷ 30 días ÷ 8 h, redondeado a 2 decimales. Para quien no trabaja 8 h diarias
   se puede elegir **"Horas reales"**: ÷ 30 ÷ (horas semanales ÷ 6). La página muestra el pago con ambas formas para comparar.
 - **Soles por día**: S/ 25% = horas 25% a pagar × valor hora × 1.25; S/ 35% = horas 35% a pagar × valor hora × 1.35; total del día = ambas + dom./feriado × valor hora × 2 (cada parte redondeada a céntimos).

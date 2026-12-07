@@ -34,6 +34,7 @@ const VERDE_TXT = 'FF375623';
 const VERDE_OSC = 'FF1E5631';
 const ROJO_TXT = 'FF9C0006';
 const AZUL_FER = 'FF1F4E79';
+const ESTUDIO_TXT = 'FFC55A11';
 
 const fill = (argb: string): ExcelJS.Fill => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
 const cfFill = (argb: string): ExcelJS.Fill => ({ type: 'pattern', pattern: 'solid', bgColor: { argb } });
@@ -57,11 +58,11 @@ export const HOJAS = { leeme: 'Leeme', asis: 'Asistencia', semanal: 'Semanal', r
 
 /** Filas dentro del bloque de cada persona en la hoja Asistencia. */
 export const FILA = {
-  reloj: 0, entrada: 1, salida: 2, motivo: 3, trabajado: 4, extra1: 5, extra2: 6, feriado: 7, contra: 8, compensado: 9, neto1: 10, neto2: 11,
-  soles1: 12, soles2: 13, solesTotal: 14,
+  reloj: 0, entrada: 1, salida: 2, motivo: 3, trabajado: 4, extra1: 5, extra2: 6, feriado: 7, contra: 8, compensado: 9, estudio: 10,
+  neto1: 11, neto2: 12, soles1: 13, soles2: 14, solesTotal: 15,
 } as const;
 type Fila = keyof typeof FILA;
-export const ALTO_BLOQUE = 15;
+export const ALTO_BLOQUE = 16;
 export const PRIMERA_FILA_BLOQUE = 10;
 export const PRIMERA_COL_DIA = 3; // C
 const R_DIASEM = 5, R_FECHA = 6, R_TIPO = 7, R_SEMANA = 8;
@@ -76,13 +77,13 @@ export function filaBloque(i: number): number {
 export const RES = {
   primeraFila: 6,
   nombre: 2, empresa: 3, faltas: 4, trabajado: 5, base: 6,
-  extra1: 7, extra2: 8, compensado: 9,
-  neto1: 10, neto2: 11, feriado: 12,
-  sueldo: 13, asignacion: 14, segun: 15, valorHora: 16, monto: 17, totalMes: 18,
-  nosDebe: 19, contra: 20, pendientes: 21,
+  extra1: 7, extra2: 8, compensado: 9, estudio: 10,
+  neto1: 11, neto2: 12, feriado: 13,
+  sueldo: 14, asignacion: 15, segun: 16, valorHora: 17, monto: 18, totalMes: 19,
+  nosDebe: 20, contra: 21, pendientes: 22,
 } as const;
 /** Celda del Resumen con el monto de la asignación familiar (editable). */
-export const CELDA_ASIGNACION = { fila: 2, col: 18 } as const;
+export const CELDA_ASIGNACION = { fila: 2, col: 19 } as const;
 const SEGUN_OCHO = '30 días × 8 h';
 const SEGUN_REALES = 'Horas reales';
 
@@ -110,11 +111,11 @@ export async function generarExcel(mes: Mes, cfg: Config, _rep: Reporte, op: Opc
 
   const ETIQUETAS: Record<Fila, string> = {
     reloj: 'Reloj', entrada: 'Entrada', salida: 'Salida', motivo: 'Motivo / Obs.', trabajado: 'Horas trabajadas',
-    extra1: `Extra ${P1}`, extra2: `Extra ${P2}`, feriado: 'Dom./Feriado', contra: 'En contra', compensado: 'Compensadas',
+    extra1: `Extra ${P1}`, extra2: `Extra ${P2}`, feriado: 'Dom./Feriado', contra: 'En contra', compensado: 'Compensadas', estudio: 'Estudio',
     neto1: `Extra ${P1} a pagar`, neto2: `Extra ${P2} a pagar`,
     soles1: `S/ Extra ${P1}`, soles2: `S/ Extra ${P2}`, solesTotal: 'S/ Total del día',
   };
-  const COLOR_TXT: Partial<Record<Fila, string>> = { extra1: VERDE_TXT, extra2: VERDE_OSC, feriado: AZUL_FER, contra: ROJO_TXT, compensado: MORADO, neto1: VERDE_TXT, neto2: VERDE_OSC, soles1: 'FF7F6000', soles2: 'FF7F6000', solesTotal: 'FF7F6000' };
+  const COLOR_TXT: Partial<Record<Fila, string>> = { extra1: VERDE_TXT, extra2: VERDE_OSC, feriado: AZUL_FER, contra: ROJO_TXT, compensado: MORADO, estudio: ESTUDIO_TXT, neto1: VERDE_TXT, neto2: VERDE_OSC, soles1: 'FF7F6000', soles2: 'FF7F6000', solesTotal: 'FF7F6000' };
 
   const leeme = wb.addWorksheet(HOJAS.leeme, { properties: { tabColor: { argb: GRIS_OSC } } });
   const asis = wb.addWorksheet(HOJAS.asis, { properties: { tabColor: { argb: ROJO } } });
@@ -236,8 +237,9 @@ export async function generarExcel(mes: Mes, cfg: Config, _rep: Reporte, op: Opc
       ];
       for (const [c, v] of pars) ws.getCell(r0, c).value = v;
       const P = (c: number) => `$${L(c)}$${r0}`;
-      const ILV = P(PAR.ent), ISAB = P(PAR.entSab), OLV = P(PAR.sLV), OSAB = P(PAR.sSab), XLV = P(PAR.xLV), TEMP = P(PAR.temp), DESC = P(PAR.desc), JOR = P(PAR.jor), ING = P(PAR.ing);
-      const COMP_TOT = `ROUND(SUM(${rangoFila(RF('compensado'))})*1440,0)`;
+      const ILV = P(PAR.ent), ISAB = P(PAR.entSab), OLV = P(PAR.sLV), OSAB = P(PAR.sSab), XLV = P(PAR.xLV), TEMP = P(PAR.temp), DESC = P(PAR.desc), ING = P(PAR.ing);
+      // Horas que se descuentan de las extras: compensadas + estudio
+      const COMP_TOT = `ROUND((SUM(${rangoFila(RF('compensado'))})+SUM(${rangoFila(RF('estudio'))}))*1440,0)`;
 
       fp.dias.forEach((d, j) => {
         const c = cDia(j);
@@ -248,7 +250,10 @@ export async function generarExcel(mes: Mes, cfg: Config, _rep: Reporte, op: Opc
         const FIN = `IF(${T}="SAB",${OSAB},${OLV})`;
         const IN = `IF(${T}="SAB",${ISAB},${ILV})`;
         const XD = `IF(${T}="SAB",${OSAB},${XLV})`;
-        const JORD = `MIN(${JOR},${FIN}-${IN})`;
+        // Almuerzo: solo L-V, si trabajó más de 5 h y pasó por el mediodía (entró antes de las 13:00 y salió después de las 14:00)
+        const almz = (a: string, b: string) => `IF(AND(${T}="LV",${b}-${a}>300,${a}<780,${b}>840),${ALM},0)`;
+        // Jornada de un día completo: su horario menos el refrigerio (08:30–18:00 → 8:45)
+        const JORD = `(${FIN}-${IN}-${almz(IN, FIN)})`;
         const PAG = `OR(${M}="Vacaciones",${M}="Salud")`;
         const LAB = `OR(${T}="LV",${T}="SAB")`;
         const SINM = `AND(NOT(ISNUMBER(${E})),NOT(ISNUMBER(${S})))`;
@@ -288,16 +293,15 @@ export async function generarExcel(mes: Mes, cfg: Config, _rep: Reporte, op: Opc
         cm.font = { size: 8 };
         cm.alignment = { horizontal: 'center', shrinkToFit: true };
 
-        // Almuerzo: solo L-V, si trabajó más de 5 h y pasó por el mediodía (entró antes de las 13:00 y salió después de las 14:00)
-        const almz = (a: string, b: string) => `IF(AND(${T}="LV",${b}-${a}>300,${a}<780,${b}>840),${ALM},0)`;
         const trab = `IF(${F}<${ING},0,IF(AND(${LAB},${PAG}),${FIN}-${IN}-${almz(IN, FIN)},IF(ISNUMBER(${E}),IF(ISNUMBER(${S}),IF(${s}>${e},${s}-${e}-${almz(e, s)},0),0),0)))/1440`;
         const ext1 = `MIN(${EXT},${TRAMO})/1440`;
         const ext2 = `MAX(${EXT}-${TRAMO},0)/1440`;
         const fer = `IF(${F}<${ING},0,IF(${LAB},0,IF(ISNUMBER(${E}),IF(ISNUMBER(${S}),IF(${s}>${e},${s}-${e},0),0),0)))/1440`;
         const contra =
-          `IF(OR(${F}<${ING},NOT(${LAB}),${DESC}=0,${PAG},${M}="Compensado"),0,` +
-          `IF(${M}="Falta",${JORD},IF(AND(${M}="Estudio",${SINM}),${JORD},${FALTAN})))/1440`;
+          `IF(OR(${F}<${ING},NOT(${LAB}),${DESC}=0,${PAG},${M}="Compensado",${M}="Estudio"),0,` +
+          `IF(${M}="Falta",${JORD},${FALTAN}))/1440`;
         const comp = `IF(OR(${F}<${ING},NOT(${LAB}),${DESC}=0),0,IF(${M}="Compensado",IF(${SINM},${JORD},${FALTAN}),0))/1440`;
+        const est = `IF(OR(${F}<${ING},NOT(${LAB}),${DESC}=0),0,IF(${M}="Estudio",IF(${SINM},${JORD},${FALTAN}),0))/1440`;
         // Compensadas que quedan por descontar al empezar este día (se descuentan desde el primer día)
         const ANT = j === 0 ? '0' : `ROUND((SUM($${X0}${RF('extra1')}:${L(c - 1)}${RF('extra1')})+SUM($${X0}${RF('extra2')}:${L(c - 1)}${RF('extra2')}))*1440,0)`;
         const RESTO = `MAX(${COMP_TOT}-${ANT},0)`;
@@ -312,6 +316,7 @@ export async function generarExcel(mes: Mes, cfg: Config, _rep: Reporte, op: Opc
           ['feriado', fer, d.calc.enFeriado],
           ['contra', contra, d.calc.contra],
           ['compensado', comp, d.calc.compensado],
+          ['estudio', est, d.calc.estudio],
           ['neto1', net1, d.neto.neto1],
           ['neto2', net2, d.neto.neto2],
         ];
@@ -353,7 +358,7 @@ export async function generarExcel(mes: Mes, cfg: Config, _rep: Reporte, op: Opc
       const T = fp.tot;
       const totales: [Fila, number][] = [
         ['trabajado', T.trabajado], ['extra1', T.extra1], ['extra2', T.extra2], ['feriado', T.enFeriado],
-        ['contra', T.contra], ['compensado', T.compensado], ['neto1', T.neto1], ['neto2', T.neto2],
+        ['contra', T.contra], ['compensado', T.compensado], ['estudio', T.estudio], ['neto1', T.neto1], ['neto2', T.neto2],
       ];
       for (const [k, v] of totales) tot(k, `SUM(${rangoFila(RF(k))})`, v / 1440, '[h]:mm');
       const sum = (f: (d: (typeof fp.dias)[number]) => number) => Math.round(fp.dias.reduce((a, d) => a + f(d), 0) * 100) / 100;
@@ -413,7 +418,7 @@ export async function generarExcel(mes: Mes, cfg: Config, _rep: Reporte, op: Opc
         type: 'list', allowBlank: true, formulae: [`"${MOTIVOS.join(',')}"`],
         showErrorMessage: true, errorStyle: 'stop', errorTitle: 'Motivo', error: `Elige uno de la lista: ${MOTIVOS.join(', ')}.`,
         showInputMessage: true, promptTitle: 'Motivo',
-        prompt: 'Vacaciones / Salud: día completo trabajado. Compensado: se descuenta de las horas extras. Estudio y Falta: horas en contra.',
+        prompt: 'Vacaciones / Salud: día completo trabajado. Compensado y Estudio: se descuentan de las horas extras (Estudio cuenta en contra). Falta: horas en contra (8:45 si es el día completo).',
       });
     });
 
@@ -506,7 +511,7 @@ export async function generarExcel(mes: Mes, cfg: Config, _rep: Reporte, op: Opc
     ban.font = { bold: true, size: 12, color: { argb: ROJO_TXT } };
 
     const grupos: [number, number, string, string][] = [
-      [RES.extra1, RES.compensado, 'HORAS EXTRAS DEL MES', 'FF548235'],
+      [RES.extra1, RES.estudio, 'HORAS EXTRAS DEL MES', 'FF548235'],
       [RES.neto1, RES.feriado, 'HORAS A PAGAR', 'FF1E5631'],
       [RES.sueldo, RES.totalMes, 'SOLES', 'FF7F6000'],
       [RES.nosDebe, RES.pendientes, 'APARTE', 'FF7F7F7F'],
@@ -523,11 +528,11 @@ export async function generarExcel(mes: Mes, cfg: Config, _rep: Reporte, op: Opc
     const cab: [number, string, number, string?][] = [
       [1, 'N°', 5], [RES.nombre, 'Nombre', 14], [RES.empresa, 'Empresa', 11], [RES.faltas, 'Faltas', 7],
       [RES.trabajado, 'Horas trabajadas', 10], [RES.base, 'Horas base del mes', 10],
-      [RES.extra1, `Extras ${P1}`, 9, 'FF548235'], [RES.extra2, `Extras ${P2}`, 9, 'FF548235'], [RES.compensado, 'Compensadas', 11, MORADO],
+      [RES.extra1, `Extras ${P1}`, 9, 'FF548235'], [RES.extra2, `Extras ${P2}`, 9, 'FF548235'], [RES.compensado, 'Compensadas', 11, MORADO], [RES.estudio, 'Estudio (en contra)', 10, ESTUDIO_TXT],
       [RES.neto1, `Extras ${P1}`, 9, 'FF1E5631'], [RES.neto2, `Extras ${P2}`, 9, 'FF1E5631'], [RES.feriado, `Dom./feriado ${PF}`, 10, AZUL_FER],
       [RES.sueldo, 'Sueldo mensual', 12, SOL], [RES.asignacion, 'Asig. familiar', 8, SOL], [RES.segun, 'Valor hora según', 14, SOL],
       [RES.valorHora, 'Valor hora', 10, SOL], [RES.monto, 'PAGO HORAS EXTRAS', 13, 'FF1E5631'], [RES.totalMes, 'Sueldo + extras', 13, SOL],
-      [RES.nosDebe, 'Nos debe (compensadas sin cubrir)', 12, ROJO_TXT], [RES.contra, 'Horas en contra', 10, 'FFC00000'], [RES.pendientes, 'Datos por completar', 10],
+      [RES.nosDebe, 'Nos debe (compensadas y estudio sin cubrir)', 13, ROJO_TXT], [RES.contra, 'Horas en contra', 10, 'FFC00000'], [RES.pendientes, 'Datos por completar', 10],
     ];
     for (const [c, t, w, color] of cab) {
       const cell = ws.getCell(r1 - 1, c);
@@ -558,6 +563,7 @@ export async function generarExcel(mes: Mes, cfg: Config, _rep: Reporte, op: Opc
         [RES.extra1, { formula: refTot('extra1', i), result: t.extra1 / 1440 }, '[h]:mm'],
         [RES.extra2, { formula: refTot('extra2', i), result: t.extra2 / 1440 }, '[h]:mm'],
         [RES.compensado, { formula: refTot('compensado', i), result: t.compensado / 1440 }, '[h]:mm'],
+        [RES.estudio, { formula: refTot('estudio', i), result: t.estudio / 1440 }, '[h]:mm'],
         [RES.neto1, { formula: refTot('neto1', i), result: t.neto1 / 1440 }, '[h]:mm'],
         [RES.neto2, { formula: refTot('neto2', i), result: t.neto2 / 1440 }, '[h]:mm'],
         [RES.feriado, { formula: refTot('feriado', i), result: t.enFeriado / 1440 }, '[h]:mm'],
@@ -567,7 +573,7 @@ export async function generarExcel(mes: Mes, cfg: Config, _rep: Reporte, op: Opc
         [RES.valorHora, { formula: `IF(${S(RES.sueldo)}>0,ROUND(${BASE_SOLES}/30/${HORAS_DIA},2),0)`, result: t.valorHora }, SOLES],
         [RES.monto, { formula: refTot('solesTotal', i), result: t.monto }, SOLES],
         [RES.totalMes, { formula: `ROUND(${BASE_SOLES}+${S(RES.monto)},2)`, result: t.totalMes }, SOLES],
-        [RES.nosDebe, { formula: `MAX(${S(RES.compensado)}-${S(RES.extra1)}-${S(RES.extra2)},0)`, result: t.nosDebe / 1440 }, '[h]:mm;;""'],
+        [RES.nosDebe, { formula: `MAX(${S(RES.compensado)}+${S(RES.estudio)}-${S(RES.extra1)}-${S(RES.extra2)},0)`, result: t.nosDebe / 1440 }, '[h]:mm;;""'],
         [RES.contra, { formula: refTot('contra', i), result: t.contra / 1440 }, '[h]:mm'],
         [RES.pendientes, { formula: `'${HOJAS.asis}'!${pendTotal(i)}`, result: t.pendientes }, '0;;"✔"'],
       ];
@@ -621,6 +627,7 @@ export async function generarExcel(mes: Mes, cfg: Config, _rep: Reporte, op: Opc
       mayor0(RES.extra1, { font: { bold: true, color: { argb: VERDE_TXT } }, fill: cfFill(VERDE) });
       mayor0(RES.extra2, { font: { bold: true, color: { argb: VERDE_TXT } }, fill: cfFill(VERDE) });
       mayor0(RES.compensado, { fill: cfFill('FFE4DFEC') });
+      mayor0(RES.estudio, { font: { bold: true, color: { argb: ESTUDIO_TXT } }, fill: cfFill(NARANJA_SALIDA) });
       mayor0(RES.neto1, { font: { bold: true, color: { argb: VERDE_OSC } } });
       mayor0(RES.neto2, { font: { bold: true, color: { argb: VERDE_OSC } } });
       mayor0(RES.nosDebe, { font: { bold: true, color: { argb: ROJO_TXT } }, fill: cfFill(ROSA) });
@@ -639,7 +646,7 @@ export async function generarExcel(mes: Mes, cfg: Config, _rep: Reporte, op: Opc
     }
     const notas = [
       `Extras: cuentan si sale ${MARG} min o más después de su hora y se cuentan desde su hora de salida. Las ${horasTramo} primeras de cada día van al ${P1} y el resto al ${P2}. Domingo/feriado trabajado: ${PF}.`,
-      'Las horas compensadas se descuentan de las extras de los primeros días del período (en cada día, primero las del ' + P2 + '). Si no alcanzan, la diferencia aparece en "Nos debe". Las horas en contra van aparte.',
+      'Las horas compensadas y de estudio se descuentan de las extras de los primeros días del período (en cada día, primero las del ' + P2 + '). Si no alcanzan, la diferencia aparece en "Nos debe". Las demás horas en contra (tardanzas, salidas antes, faltas) van aparte.',
       `Valor hora = (sueldo + asignación familiar si corresponde) ÷ 30 días ÷ 8 h ("${SEGUN_OCHO}") o ÷ sus horas por día ("${SEGUN_REALES}" = horas semanales ÷ 6), redondeado a 2 decimales.`,
       `PAGO HORAS EXTRAS = (extras ${P1} × ${R.recargo1} + extras ${P2} × ${R.recargo2} + dom./feriado × ${R.recargoFeriado}) × valor hora. Sueldo + extras = sueldo + asignación + pago de extras (sin descuentos).`,
     ];
@@ -681,6 +688,7 @@ export async function generarExcel(mes: Mes, cfg: Config, _rep: Reporte, op: Opc
       ['feriado', 'Dom./Fer.', AZUL_FER, (d) => d.calc.enFeriado],
       ['contra', 'En contra', 'FFC00000', (d) => d.calc.contra],
       ['compensado', 'Compen- sadas', MORADO, (d) => d.calc.compensado],
+      ['estudio', 'Estudio', ESTUDIO_TXT, (d) => d.calc.estudio],
     ];
     const ANCHO = COLS.length;
     semanas.forEach((k, si) => {
@@ -752,13 +760,13 @@ export async function generarExcel(mes: Mes, cfg: Config, _rep: Reporte, op: Opc
       ['Motivos', 'h'],
       ['Vacaciones / Salud: se cuenta como día completo trabajado.'],
       ['Compensado: la persona usa horas extras (sale antes o falta el día). Se descuenta de las extras de los primeros días del mes.'],
-      ['Estudio: lo que no trabajó se cuenta como horas en contra.'],
-      ['Falta: el día completo es hora en contra y se cuenta como falta.'],
+      ['Estudio: lo que no trabajó es hora en contra y se descuenta de las extras de los primeros días (igual que Compensado).'],
+      ['Falta: el día completo es hora en contra (su jornada: 08:30–18:00 menos 45 min de refrigerio = 8:45) y se cuenta como falta.'],
       [''],
       ['Horas extras', 'h'],
       [`• Cuentan si sale ${MARG} min o más después de su hora de salida (18:${String(MARG).padStart(2, '0')}; sábado 12:${String(MARG).padStart(2, '0')}), y se cuentan desde su hora de salida (18:00; sábado 12:00).`],
       [`• Cada día: las ${horasTramo} primeras van al ${P1}; las siguientes, al ${P2}. Domingo o feriado trabajado: ${PF}.`],
-      [`• Las compensadas se descuentan de las extras desde el primer día (primero las del ${P2}). Lo que no alcance a cubrirse aparece en "Nos debe".`],
+      [`• Las compensadas y el estudio se descuentan de las extras desde el primer día (primero las del ${P2}). Lo que no alcance a cubrirse aparece en "Nos debe".`],
       ['• Llegar temprano no suma horas.'],
       ['• Tardanza (después de su hora de entrada) y salida antes de hora: horas en contra. Van aparte, no se descuentan de las extras.'],
       ['• Valor hora = (sueldo + asignación familiar) ÷ 30 ÷ 8. Para quien no trabaja 8 h al día se puede elegir "Horas reales" en el Resumen.'],

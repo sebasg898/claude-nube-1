@@ -47,10 +47,12 @@ export interface Totales {
   extra1: Min;
   extra2: Min;
   compensado: Min;
+  /** Horas de estudio (en contra, se descuentan de las extras junto con las compensadas). */
+  estudio: Min;
   neto1: Min;
   neto2: Min;
   enFeriado: Min;
-  /** Compensadas que no alcanzaron a cubrirse con extras: horas que la persona debe. */
+  /** Compensadas + estudio que no alcanzaron a cubrirse con extras: horas que la persona debe. */
   nosDebe: Min;
   contra: Min;
   pendientes: number;
@@ -144,21 +146,31 @@ export function construirMes(rep: Reporte, cfg: Config, hasta: ISODate, edicione
       const ed = ediciones[p.id]?.[fecha];
       if (ed && aplica) {
         const copiado: string[] = [];
-        if (ed.entrada != null) {
-          if (entrada != null && entrada !== ed.entrada) conflictos.push(`${p.alias} ${ddmm(fecha)}: entrada escrita ${fmtHHMM(ed.entrada)}, el reloj tiene ${fmtHHMM(entrada)}`);
+        const mismoReloj = ed.reloj.length === clas.marcas.length && ed.reloj.every((m, k) => m === clas.marcas[k]);
+        if (mismoReloj) {
+          // El reloj no cambió: se respeta exactamente cómo lo dejó (aunque haya elegido otra marcada)
+          if (ed.entrada !== entrada) copiado.push(`entrada ${fmtHHMM(ed.entrada) || '(vacía)'}`);
+          if (ed.salida !== salida) copiado.push(`salida ${fmtHHMM(ed.salida) || '(vacía)'}`);
           entrada = ed.entrada;
-          copiado.push(`entrada ${fmtHHMM(ed.entrada)}`);
-        }
-        if (ed.salida != null) {
-          if (salida != null && salida !== ed.salida) conflictos.push(`${p.alias} ${ddmm(fecha)}: salida escrita ${fmtHHMM(ed.salida)}, el reloj tiene ${fmtHHMM(salida)}`);
           salida = ed.salida;
-          copiado.push(`salida ${fmtHHMM(ed.salida)}`);
+        } else {
+          // El reloj trae marcadas nuevas: se vuelve a leer, pero se mantiene lo que ella escribió a mano
+          if (ed.entradaAMano && ed.entrada != null) {
+            if (entrada != null && entrada !== ed.entrada) conflictos.push(`${p.alias} ${ddmm(fecha)}: entrada escrita ${fmtHHMM(ed.entrada)}, el reloj tiene ${fmtHHMM(entrada)}`);
+            entrada = ed.entrada;
+            copiado.push(`entrada ${fmtHHMM(ed.entrada)}`);
+          }
+          if (ed.salidaAMano && ed.salida != null) {
+            if (salida != null && salida !== ed.salida) conflictos.push(`${p.alias} ${ddmm(fecha)}: salida escrita ${fmtHHMM(ed.salida)}, el reloj tiene ${fmtHHMM(salida)}`);
+            salida = ed.salida;
+            copiado.push(`salida ${fmtHHMM(ed.salida)}`);
+          }
         }
         if (ed.motivo) {
           motivo = ed.motivo;
           copiado.push(`motivo ${ed.motivo}`);
         }
-        casos.push({ tipo: 'copiado', faltaDato: false, mensaje: `Copiado del Excel anterior: ${copiado.join(', ')}.` });
+        if (copiado.length) casos.push({ tipo: 'copiado', faltaDato: false, mensaje: `Copiado del Excel anterior: ${copiado.join(', ')}.` });
       }
       const calc = calcularDia({ entrada, salida, motivo }, tipo, p, cfg.reglas, aplica);
       const ext = calc.extra1 + calc.extra2;
@@ -177,7 +189,7 @@ export function construirMes(rep: Reporte, cfg: Config, hasta: ISODate, edicione
 /** Totales de una persona. También reparte las compensadas sobre las extras (guarda el neto de cada día). */
 export function totales(p: Persona, dias: Dia[], r: Reglas): Totales {
   const t: Totales = {
-    trabajado: 0, base: 0, extra1: 0, extra2: 0, compensado: 0, neto1: 0, neto2: 0, enFeriado: 0, nosDebe: 0, contra: 0,
+    trabajado: 0, base: 0, extra1: 0, extra2: 0, compensado: 0, estudio: 0, neto1: 0, neto2: 0, enFeriado: 0, nosDebe: 0, contra: 0,
     pendientes: 0, faltas: 0, dias: 0, valorHora: 0, monto: 0, montoOcho: 0, montoReales: 0, totalMes: 0,
   };
   for (const d of dias) {
@@ -185,6 +197,7 @@ export function totales(p: Persona, dias: Dia[], r: Reglas): Totales {
     t.extra1 += d.calc.extra1;
     t.extra2 += d.calc.extra2;
     t.compensado += d.calc.compensado;
+    t.estudio += d.calc.estudio;
     t.enFeriado += d.calc.enFeriado;
     t.contra += d.calc.contra;
     if (d.aplica && (d.tipo === 'LV' || d.tipo === 'SAB')) t.base += baseDiaria(p);
@@ -192,7 +205,8 @@ export function totales(p: Persona, dias: Dia[], r: Reglas): Totales {
     if (d.calc.falta) t.faltas++;
     if (d.aplica && d.entrada != null) t.dias++;
   }
-  const { netos, nosDebe } = descontarCompensadas(dias.map((d) => d.calc), t.compensado);
+  // Compensadas y estudio se descuentan de las extras de los primeros días
+  const { netos, nosDebe } = descontarCompensadas(dias.map((d) => d.calc), t.compensado + t.estudio);
   dias.forEach((d, i) => {
     d.neto = netos[i];
     t.neto1 += netos[i].neto1;

@@ -22,10 +22,19 @@ export interface ExcelAnterior {
   sueldos: { alias: string; sueldo: number | null; asignacion: boolean | null; segun: Persona['valorHoraSegun'] | null }[];
 }
 
-/** Lo que se copia de un día: solo lo que ella escribió (horas a mano y motivo). */
+/**
+ * Cómo dejó Yasmín un día en el Excel anterior.
+ *  - Si el reloj de ese día no cambió, se respeta exactamente su entrada y salida (aunque haya elegido una marcada distinta).
+ *  - Si el reloj trae marcadas nuevas, se vuelve a clasificar y solo se mantiene lo que escribió a mano.
+ */
 export interface Edicion {
-  entrada?: Min;
-  salida?: Min;
+  /** Marcadas de la fila "Reloj" del Excel anterior. */
+  reloj: Min[];
+  entrada: Min | null;
+  salida: Min | null;
+  /** La hora no está en el reloj: la escribió ella. */
+  entradaAMano: boolean;
+  salidaAMano: boolean;
   motivo?: string;
 }
 /** Ediciones por ID de persona y fecha. */
@@ -124,7 +133,7 @@ export interface Combinado {
  * Junta el reporte nuevo con el Excel anterior:
  *  - Rango final: desde el primer día de uno hasta el último del otro.
  *  - Marcadas: las del reporte nuevo; para días que solo están en el Excel anterior, las de su fila "Reloj".
- *  - Se copian las horas escritas a mano (las que no están en el reloj) y los motivos. Si ella escribió una hora
+ *  - Se guarda cómo dejó cada día (ver Edicion): horas, motivos y lo que escribió a mano. Si ella escribió una hora
  *    y ahora el reloj trae otra, se respeta la suya (con aviso).
  * (Los sueldos se copian aparte con aplicarSueldos.)
  */
@@ -156,15 +165,17 @@ export function combinarConAnterior(rep: Reporte, ant: ExcelAnterior, cfg: Confi
         rp.marcadas[fecha] = [...d.reloj];
         rp.textoOriginal[fecha] = d.reloj.map(fmtHHMM).join('');
       }
-      const ed: Edicion = {};
-      if (d.entrada != null && !d.reloj.includes(d.entrada)) ed.entrada = d.entrada;
-      if (d.salida != null && !d.reloj.includes(d.salida)) ed.salida = d.salida;
-      if (d.motivo) ed.motivo = d.motivo;
-      const n = Object.keys(ed).length;
-      if (n) {
-        (ediciones[persona.id] ??= {})[fecha] = ed;
-        copiados += n;
-      }
+      if (d.entrada == null && d.salida == null && !d.motivo && !d.reloj.length) continue;
+      const ed: Edicion = {
+        reloj: d.reloj,
+        entrada: d.entrada,
+        salida: d.salida,
+        entradaAMano: d.entrada != null && !d.reloj.includes(d.entrada),
+        salidaAMano: d.salida != null && !d.reloj.includes(d.salida),
+        ...(d.motivo ? { motivo: d.motivo } : {}),
+      };
+      (ediciones[persona.id] ??= {})[fecha] = ed;
+      copiados += (ed.entradaAMano ? 1 : 0) + (ed.salidaAMano ? 1 : 0) + (ed.motivo ? 1 : 0);
     }
   }
   if (noEncontrados.length) avisos.push(`En el Excel anterior hay personas que no están en la configuración (${noEncontrados.join(', ')}): sus datos no se copiaron. ¿Les cambiaste el nombre corto?`);
