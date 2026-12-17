@@ -79,12 +79,12 @@ export const RES = {
   nombre: 2, empresa: 3, faltas: 4, trabajado: 5, base: 6,
   extra1: 7, extra2: 8,
   compensado: 9, estudio: 10, contra: 11, descuento: 12,
-  neto1: 13, neto2: 14, feriado: 15,
-  sueldo: 16, asignacion: 17, segun: 18, valorHora: 19, monto: 20, totalMes: 21,
-  nosDebe: 22, pendientes: 23,
+  neto1: 13, neto2: 14, feriado: 15, totalHoras: 16,
+  sueldo: 17, asignacion: 18, segun: 19, valorHora: 20, monto: 21, totalMes: 22,
+  nosDebe: 23, pendientes: 24,
 } as const;
 /** Celda del Resumen con el monto de la asignación familiar (editable). */
-export const CELDA_ASIGNACION = { fila: 2, col: 21 } as const;
+export const CELDA_ASIGNACION = { fila: 2, col: 22 } as const;
 const SEGUN_OCHO = '30 días × 8 h';
 const SEGUN_REALES = 'Horas reales';
 
@@ -515,7 +515,7 @@ export async function generarExcel(mes: Mes, cfg: Config, _rep: Reporte, op: Opc
     const grupos: [number, number, string, string][] = [
       [RES.extra1, RES.extra2, 'EXTRAS DEL MES', 'FF548235'],
       [RES.compensado, RES.descuento, 'SE DESCUENTAN DE LAS EXTRAS', 'FFC00000'],
-      [RES.neto1, RES.feriado, 'HORAS A PAGAR', 'FF1E5631'],
+      [RES.neto1, RES.totalHoras, 'HORAS A PAGAR', 'FF1E5631'],
       [RES.sueldo, RES.totalMes, 'SOLES', 'FF7F6000'],
       [RES.nosDebe, RES.pendientes, 'APARTE', 'FF7F7F7F'],
     ];
@@ -533,7 +533,7 @@ export async function generarExcel(mes: Mes, cfg: Config, _rep: Reporte, op: Opc
       [RES.trabajado, 'Horas trabajadas', 10], [RES.base, 'Horas base del mes', 10],
       [RES.extra1, `Extras ${P1}`, 10, 'FF548235'], [RES.extra2, `Extras ${P2}`, 10, 'FF548235'], 
       [RES.compensado, 'Compensadas', 11, MORADO], [RES.estudio, 'Estudio', 9, ESTUDIO_TXT], [RES.contra, 'En contra (tardanzas, salidas, faltas)', 12, 'FFC00000'], [RES.descuento, 'Total a descontar', 10, ROJO_TXT],
-      [RES.neto1, `Extras ${P1}`, 9, 'FF1E5631'], [RES.neto2, `Extras ${P2}`, 9, 'FF1E5631'], [RES.feriado, `Dom./feriado ${PF}`, 10, AZUL_FER],
+      [RES.neto1, `Extras ${P1}`, 9, 'FF1E5631'], [RES.neto2, `Extras ${P2}`, 9, 'FF1E5631'], [RES.feriado, `Dom./feriado ${PF}`, 10, AZUL_FER], [RES.totalHoras, 'Total horas a pagar', 10, 'FF1E5631'],
       [RES.sueldo, 'Sueldo mensual', 12, SOL], [RES.asignacion, 'Asig. familiar', 8, SOL], [RES.segun, 'Valor hora según', 14, SOL],
       [RES.valorHora, 'Valor hora', 10, SOL], [RES.monto, 'PAGO HORAS EXTRAS', 13, 'FF1E5631'], [RES.totalMes, 'Sueldo + extras', 13, SOL],
       [RES.nosDebe, 'Nos debe (descuento sin cubrir)', 12, ROJO_TXT], [RES.pendientes, 'Datos por completar', 10],
@@ -571,6 +571,7 @@ export async function generarExcel(mes: Mes, cfg: Config, _rep: Reporte, op: Opc
         [RES.neto1, { formula: refTot('neto1', i), result: t.neto1 / 1440 }, '[h]:mm'],
         [RES.neto2, { formula: refTot('neto2', i), result: t.neto2 / 1440 }, '[h]:mm'],
         [RES.feriado, { formula: refTot('feriado', i), result: t.enFeriado / 1440 }, '[h]:mm'],
+        [RES.totalHoras, { formula: `${S(RES.neto1)}+${S(RES.neto2)}+${S(RES.feriado)}`, result: (t.neto1 + t.neto2 + t.enFeriado) / 1440 }, '[h]:mm'],
         [RES.sueldo, p.sueldo || null, SOLES],
         [RES.asignacion, p.asignacionFamiliar ? 'Sí' : 'No'],
         [RES.segun, p.valorHoraSegun === 'reales' ? SEGUN_REALES : SEGUN_OCHO],
@@ -592,6 +593,8 @@ export async function generarExcel(mes: Mes, cfg: Config, _rep: Reporte, op: Opc
       ws.getCell(r, RES.nombre).font = { bold: true, color: { argb: AZUL_FER }, underline: true };
       ws.getCell(r, RES.compensado).font = { bold: true, color: { argb: MORADO } };
       ws.getCell(r, RES.feriado).font = { bold: true, color: { argb: AZUL_FER } };
+      ws.getCell(r, RES.totalHoras).font = { bold: true, color: { argb: 'FF1E5631' } };
+      ws.getCell(r, RES.totalHoras).fill = fill(VERDE);
       ws.getCell(r, RES.monto).font = { bold: true, size: 12, color: { argb: VERDE_OSC } };
       ws.getCell(r, RES.monto).fill = fill('FFC6EFCE');
       ws.getCell(r, RES.totalMes).font = { bold: true };
